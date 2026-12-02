@@ -8,7 +8,7 @@ const T = require('./task-types');
 const R = require('./redact');
 function read(f) { try { return fs.readFileSync(f, 'utf8'); } catch (e) { return ''; } }
 function alive(pid) { try { process.kill(Number(pid), 0); return true; } catch (e) { return false; } }
-function services(root) { const out = []; for (const r of [root].concat(S.isShell(root) ? S.nestedRepos(root) : [])) { const dir = path.join(r, '.vibe', 'run'); let names = []; try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch (e) { continue; } for (const f of names) try { const rec = JSON.parse(read(path.join(dir, f))); out.push({ name: rec.name, root: r, port: rec.port, url: 'http://127.0.0.1:' + rec.port, backend: rec.backendUrl || '', owner: 'devserver', processAlive: alive(rec.pid) }); } catch (e) { /* 损坏记录不冒充服务 */ } } return out; }
+function services(root) { const out = []; for (const r of [root].concat(S.isShell(root) ? S.nestedRepos(root) : [])) { const dir = path.join(r, '.vibe', 'run'); let names = []; try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch (e) { continue; } for (const f of names) try { const rec = JSON.parse(read(path.join(dir, f))); out.push({ name: rec.name, root: r, port: rec.port, url: rec.url || 'http://127.0.0.1:' + rec.port, backend: rec.backendUrl || '', owner: 'devserver', processAlive: alive(rec.pid) }); } catch (e) { /* 损坏记录不冒充服务 */ } } return out; }
 /** 代码审查到哪了：none 没审过，running 有角度在跑，completed 每个点都审过了，open 还有没收尾的 */
 function reviewStatus(dir) {
   const P = require('./flow-policy'); const points = P.points(dir, 'code');
