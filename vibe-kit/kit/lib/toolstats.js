@@ -55,7 +55,9 @@ const INCIDENT = {
 const REPORT_MS = 24 * 3600000;
 const REPORT_MAX = 20;
 // SQL 语句本身的错：SQLSTATE 42 语法和对象不存在、22 数据类型、21 子查询行数、23 约束、3F schema 名；Oracle 的 ORA-3xxxx 语句错 SQLSTATE 是 99999
-const STATEMENT_ERR = /^SQL_ERROR:(?:(?:42|22|21|23|3F)[0-9A-Z]{0,3}(?::|$)|99999:3\d{4}$)/i;
+// Oracle 的 65000 是 PL/SQL 的错（ORA-06550 编译不过、ORA-06553 函数参数不对，#497），ORA-20000—22999 是程序里抛的错和对象、子查询写法（ORA-22818，#501）。
+// ORA-28xxx（账号锁了、口令过期）不算，照旧报
+const STATEMENT_ERR = /^SQL_ERROR:(?:(?:42|22|21|23|3F)[0-9A-Z]{0,3}(?::|$)|65000(?::|$)|99999:(?:2[0-2]\d{3}|3\d{4})$)/i;
 // 不算出错的：被工具自己的规矩拦下（全自动模式下的写操作、禁止名单里的表）
 const SKIP_ERR = /^BLOCKED/;
 const ERR_NOTE = [

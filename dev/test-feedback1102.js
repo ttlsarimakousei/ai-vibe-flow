@@ -513,7 +513,7 @@ const reason = (o) => H.reasonOf(o);
       "T.reportErrors(Date.now(), 0);",
       "console.log(JSON.stringify({ titles: F.listRecords().map((r) => r.title), left: Object.keys(S.readState('tool-stats').errs || {}).length }));",
     ].join('\n') + '\n');
-    const statement = ['SQL_ERROR:42S22', 'SQL_ERROR:42000', 'SQL_ERROR:42S02', 'SQL_ERROR:42703', 'SQL_ERROR:42P01', 'SQL_ERROR:42883', 'SQL_ERROR:42601', 'SQL_ERROR:42000:904', 'SQL_ERROR:42000:942', 'SQL_ERROR:42000:979', 'SQL_ERROR:42000:923', 'SQL_ERROR:42000:1790', 'SQL_ERROR:21000:1427', 'SQL_ERROR:22018', 'SQL_ERROR:99999:30482', 'SQL_ERROR:23505', 'SQL_ERROR:3F000'];
+    const statement = ['SQL_ERROR:42S22', 'SQL_ERROR:42000', 'SQL_ERROR:42S02', 'SQL_ERROR:42703', 'SQL_ERROR:42P01', 'SQL_ERROR:42883', 'SQL_ERROR:42601', 'SQL_ERROR:42000:904', 'SQL_ERROR:42000:942', 'SQL_ERROR:42000:979', 'SQL_ERROR:42000:923', 'SQL_ERROR:42000:1790', 'SQL_ERROR:21000:1427', 'SQL_ERROR:22018', 'SQL_ERROR:99999:30482', 'SQL_ERROR:23505', 'SQL_ERROR:3F000', 'SQL_ERROR:65000:6553', 'SQL_ERROR:99999:22818', 'SQL_ERROR:99999:20001'];
     const keep = ['SQL_ERROR:08000:17410', 'SQL_ERROR:99999:28001', 'SQL_ERROR:61000:20', 'SQL_ERROR:40001', 'CONNECT_FAILED', 'DRIVER_FAILED', 'NO_CONN', 'AUTH_FAILED', 'RUNNER_ERROR'];
     const r = H.node(h, probe, statement.concat(keep));
     let out = {}; try { out = JSON.parse(r.out); } catch (e) { out = {}; }
