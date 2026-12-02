@@ -3,6 +3,7 @@
  * 起服务的工具（kit/tools/devserver.js），0929 反馈里的一条：
  *   F20260928-011   stop && start 串起来重启：看不到"起来了"那一行；反复几次之后两个 java 一起跑
  * 1017 加的：先占端口、过几秒才答 HTTP 的（Tomcat 那种）要等它答 HTTP 才说起来了；一直不答 HTTP 的端口通了 60 秒也算；只听 ::1 的也认得。
+ * 1202 加的：答了 HTTP 的写完整的访问地址（带上下文路径），记进记录给状态栏读。
  * 拿一个 node 写的小服务当被测的服务。全程盯着桌面，结尾查没有留下进程。
  * 用法：node dev/test-devserver-0929.js [端口，默认 18781] [旧版的 vibe-kit 目录]
  */
@@ -51,8 +52,14 @@ const startArgs = ['start', '--name', 'app', '--port', String(PORT), '--hot', '-
   H.ok('说了听这个端口的是哪个进程', new RegExp('听这个端口的是 node（PID ' + pids().srv + '）').test(lastLine(s1)), [lastLine(s1), pids()]);
   const rec = JSON.parse(fs.readFileSync(path.join(proj, '.vibe', 'run', 'app.json'), 'utf8'));
   H.ok('记下了它起的每个进程（服务和帮手都在）', Array.isArray(rec.tree) && rec.tree.some((p) => p.pid === pids().srv) && rec.tree.some((p) => p.pid === pids().helper), [rec.tree, pids()]);
+  // 2026-12-02（用户定的，since NEXT）：写完整的访问地址，记进记录给状态栏读
+  const URL0 = 'http://127.0.0.1:' + PORT + '/';
+  H.ok('"起来了"写访问地址，记录里有 url（日志里没说上下文路径：根）', lastLine(s1).includes('，访问地址 ' + URL0 + '，') && rec.url === URL0, [lastLine(s1), rec.url]);
   const again = tool(startArgs);
   H.ok('已经在跑：不再起一个', again.code === 0 && /^已经在跑：app/.test(lastLine(again)) && pids().srv === rec.tree.find((p) => p.pid === pids().srv).pid, again.out);
+  H.ok('已经在跑：也写访问地址', lastLine(again).includes('访问地址 ' + URL0), lastLine(again));
+  const st0 = tool(['status']);
+  H.ok('status 也写访问地址', st0.out.includes('app：在跑，端口 ' + PORT + '，访问地址 ' + URL0), st0.out);
 
   H.section('停：它起的进程都清掉，端口空出来才返回');
   const first = pids();
@@ -150,6 +157,8 @@ const startArgs = ['start', '--name', 'app', '--port', String(PORT), '--hot', '-
   H.write(path.join(proj, 'tcp.js'), "require('net').createServer(() => {}).listen(Number(process.argv[2]), '127.0.0.1');\n");
   const n1 = tool(['start', '--name', 'tcp', '--port', String(PORT), '--', 'node', 'tcp.js', String(PORT)]);
   H.ok('一直不答 HTTP 的：端口通了 60 秒也算起来，说了没答 HTTP', n1.code === 0 && /^起来了：tcp，端口 \d+，用了 \d+ 秒，端口通了 60 秒一直没答 HTTP/.test(lastLine(n1)), n1.out);
+  const tcpRec = JSON.parse(fs.readFileSync(path.join(proj, '.vibe', 'run', 'tcp.json'), 'utf8'));
+  H.ok('不答 HTTP 的没有访问地址', !/访问地址/.test(lastLine(n1)) && !tcpRec.url, [lastLine(n1), tcpRec.url]);
   tool(['stop', '--name', 'tcp']);
   await waitOpen(false);
   // 只听 ::1 的（Vite 这类只听 localhost 的，Node 17 起可能只在 ::1 上）：问 127.0.0.1 没人听，要再问 ::1，不能拖成 60 秒
@@ -158,8 +167,47 @@ const startArgs = ['start', '--name', 'app', '--port', String(PORT), '--hot', '-
     H.write(path.join(proj, 'v6.js'), "require('http').createServer((q, s) => s.end('v6')).listen(Number(process.argv[2]), '::1');\n");
     const s6 = tool(['start', '--name', 'v6', '--port', String(PORT), '--wait', '30', '--', 'node', 'v6.js', String(PORT)]);
     H.ok('只听 ::1 的网页服务：答了 HTTP 就算起来，不等 60 秒', s6.code === 0 && /^起来了：v6/.test(lastLine(s6)) && !/没答 HTTP/.test(lastLine(s6)), s6.out);
+    H.ok('只听 ::1 的：访问地址写 localhost（127.0.0.1 上打不开）', lastLine(s6).includes('访问地址 http://localhost:' + PORT + '/'), lastLine(s6));
     tool(['stop', '--name', 'v6']);
+    await waitOpen(false);
   } else console.log('  （这台电脑听不了 ::1，跳过只听 ::1 的那一项）');
+
+  H.section('访问地址带上下文路径：看日志里服务自己说的（2026-12-02）');
+  H.write(path.join(proj, 'ctx.js'), "const p = Number(process.argv[2]); require('http').createServer((q, s) => s.end('ctx')).listen(p, '127.0.0.1', () => console.log(\"Tomcat started on port \" + p + \" (http) with context path '/oa'\"));\n");
+  const c1 = tool(['start', '--name', 'ctx', '--port', String(PORT), '--wait', '30', '--', 'node', 'ctx.js', String(PORT)]);
+  const ctxRec = (() => { try { return JSON.parse(fs.readFileSync(path.join(proj, '.vibe', 'run', 'ctx.json'), 'utf8')); } catch (e) { return {}; } })();
+  H.ok('Spring Boot 说了 context path：地址带上它', c1.code === 0 && lastLine(c1).includes('访问地址 http://127.0.0.1:' + PORT + '/oa，') && ctxRec.url === 'http://127.0.0.1:' + PORT + '/oa', [lastLine(c1), ctxRec.url]);
+  tool(['stop', '--name', 'ctx']);
+  await waitOpen(false);
+  // 日志的各种写法：直接调认上下文路径的函数
+  const D = require(TOOL);
+  const C = D.contextFromLog;
+  const cases = [
+    ['Spring Boot 3', "o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8080 (http) with context path '/oa'", '/oa'],
+    ['Spring Boot 2 根', "Tomcat started on port(s): 8080 (http) with context path ''", ''],
+    ['Spring Boot 3.4 根', "Tomcat started on port 8080 (http) with context path '/'", ''],
+    ['Undertow', "Undertow started on port(s) 8080 (http) with context path '/crm/'", '/crm'],
+    ['Vite 带颜色', '  \x1b[32m➜\x1b[39m  \x1b[1mLocal\x1b[22m:   \x1b[36mhttp://localhost:\x1b[1m5173\x1b[22m/admin/\x1b[39m', '/admin'],
+    ['Vue CLI', '  App running at:\n  - Local:   http://localhost:8080/ \n  - Network: http://10.0.0.5:8080/', ''],
+    ['Next', '   - Local:        http://localhost:3000', ''],
+    ['Jetty 插件', 'Started o.e.j.m.p.MavenWebAppContext@6a2b{oa,/oa,file:///C:/x/src/main/webapp/,AVAILABLE}{file:///C:/x/src/main/webapp/}', '/oa'],
+    ['外置 Tomcat 中文日志，去掉自带的应用和 ROOT', '信息 [main] HostConfig.deployDirectory 把web 应用程序部署到目录 [C:\\tomcat\\webapps\\ROOT]\n信息 [main] HostConfig.deployDirectory 把web 应用程序部署到目录 [C:\\tomcat\\webapps\\docs]\n信息 [main] HostConfig.deployWAR 正在部署web应用程序存档文件[C:\\tomcat\\webapps\\oa.war]\n信息 [main] HostConfig.deployDirectory 把web 应用程序部署到目录 [C:\\tomcat\\webapps\\manager]', '/oa'],
+    ['外置 Tomcat 只有 ROOT', 'Deploying web application directory [C:\\tomcat\\webapps\\ROOT]\nDeploying web application directory [C:\\tomcat\\webapps\\examples]', ''],
+    ['外置 Tomcat 部署描述符，# 是 /，## 后面是版本', 'Deploying deployment descriptor [C:\\tomcat\\conf\\Catalina\\localhost\\oa#sub##2.xml]', '/oa/sub'],
+    ['外置 Tomcat 两个应用：说不准', 'Deploying web application archive [/opt/tomcat/webapps/a.war]\nDeploying web application archive [/opt/tomcat/webapps/b.war]', null],
+    ['应用里更深的路径不算', 'Unable to read [C:\\tomcat\\webapps\\oa\\WEB-INF\\web.xml]', null],
+    ['什么都没说', 'Started App in 3.2 seconds', null],
+  ];
+  for (const [n, text, want] of cases) H.ok('认上下文路径：' + n, C(text) === want, [C(text), want]);
+  // 日志里没说（Spring Boot 1.x）：看 Spring 的配置；-pl 写了模块的看模块
+  const sb = path.join(proj, 'sb1');
+  H.write(path.join(sb, 'src', 'main', 'resources', 'application.yml'), 'server:\n  port: 8080\n  servlet:\n    context-path: /crm\n');
+  H.write(path.join(sb, 'web', 'src', 'main', 'resources', 'application.properties'), 'server.context-path=/legacy\n');
+  H.ok('日志里没说：看运行目录的 Spring 配置', D.webUrl({ port: 31000, cwd: sb, cmd: 'mvn spring-boot:run' }, '127.0.0.1', 'Tomcat started on port(s): 31000 (http)') === 'http://127.0.0.1:31000/crm', D.webUrl({ port: 31000, cwd: sb, cmd: 'mvn spring-boot:run' }, '127.0.0.1', ''));
+  fs.rmSync(path.join(sb, 'src'), { recursive: true, force: true });
+  H.ok('日志里没说：-pl 写了模块的看模块的配置', D.webUrl({ port: 31000, cwd: sb, cmd: 'mvn -o -pl web -am spring-boot:run' }, '127.0.0.1', '') === 'http://127.0.0.1:31000/legacy', D.webUrl({ port: 31000, cwd: sb, cmd: 'mvn -o -pl web -am spring-boot:run' }, '127.0.0.1', ''));
+  const LOG_ROOT = "Tomcat started on port 31000 (http) with context path ''";
+  H.ok('日志说了的以日志为准；只答 ::1 的写 localhost', D.webUrl({ port: 31000, cwd: sb, cmd: 'mvn -pl web spring-boot:run' }, '::1', LOG_ROOT) === 'http://localhost:31000/', D.webUrl({ port: 31000, cwd: sb, cmd: 'mvn -pl web spring-boot:run' }, '::1', LOG_ROOT));
 
   H.section('起不来：最后一行说清没起来');
   const f = tool(['start', '--name', 'bad', '--port', String(PORT), '--wait', '5', '--', 'node', '-e', 'process.exit(3)']);

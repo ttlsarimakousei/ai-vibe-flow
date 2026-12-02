@@ -28,6 +28,8 @@
  * 起来的时候记下它起的每个进程（.vibe/run/<名字>.json 的 tree），停的时候还活着的一个个结束：中间那层进程先退了的，
  * 下面的进程按父子关系找不到，以前会留下来（两个 java 一起跑，请求打到哪个不一定——问题反馈 F20260928-011）。
  * 输出的最后一行就是结果："起来了：…""没起来：…""停了：…"。用 && 把 stop 和 start 串起来也行：stop 等端口空出来才返回。
+ * 访问地址（用户 2026-12-02 定的）：答了 HTTP 的，"起来了""已经在跑"、status 都写完整的地址 http://127.0.0.1:端口/上下文路径，也记进记录（url），
+ *   状态栏读它。上下文路径看日志里服务自己说的，见 contextFromLog、webUrl。
  *
  * 认得自己起过的服务（用户 2026-10-28 定的，问题反馈表第 17 条："你总是忘记自己启动过哪个服务"）：
  *   每个项目的 .vibe/run 按"在哪个目录跑的 devserver、叫什么名字"记，换个目录（壳子根和子项目）、换个名字就找不到，以前会另起一份，
@@ -196,15 +198,61 @@ function portOpen(port, ms, hostList) {
     tryHost(hostList || ['127.0.0.1', '::1']);
   });
 }
-/** 端口上的服务答不答 HTTP（随便哪个状态码都算答了）。127.0.0.1 上没人听再问 ::1：Vite 这类只听 localhost 的，可能只在 ::1 上 */
+/** 端口上的服务答不答 HTTP（随便哪个状态码都算答了）：答了返回答话的地址（'127.0.0.1'、'::1'），不答 false。127.0.0.1 上没人听再问 ::1：Vite 这类只听 localhost 的，可能只在 ::1 上 */
 function httpAnswers(port) {
   const ask = (hosts) => new Promise((resolve) => {
     if (!hosts.length) return resolve(false);
-    const q = require('http').get({ host: hosts[0], port, path: '/', timeout: 3000, agent: false }, (res) => { res.resume(); resolve(true); });
+    const q = require('http').get({ host: hosts[0], port, path: '/', timeout: 3000, agent: false }, (res) => { res.resume(); resolve(hosts[0]); });
     q.on('timeout', () => { q.destroy(); resolve(false); });
     q.on('error', (e) => (e && e.code === 'ECONNREFUSED' ? ask(hosts.slice(1)).then(resolve) : resolve(false)));
   });
   return ask(['127.0.0.1', '::1']);
+}
+// ---------- 访问地址（用户 2026-12-02 定的：状态栏、"起来了"那一行写完整的 http://127.0.0.1:端口/上下文路径，不只写端口） ----------
+/** '/oa/' → '/oa'，'/' 和空 → ''。webapps 下的目录名、war 名照 Tomcat 的规矩：ROOT 是根，# 是 /，## 后面是版本 */
+const normCtx = (p) => { const s = String(p || '').trim().replace(/\\/g, '/').replace(/\/+$/, ''); return !s || s === '/' ? '' : s.startsWith('/') ? s : '/' + s; };
+const TOMCAT_OWN = new Set(['docs', 'examples', 'host-manager', 'manager']);
+/**
+ * 日志里服务自己说的上下文路径：'' 是根，'/oa' 这样；认不出返回 null。只认不随语言变的部分（中文的 Tomcat 日志是中文）：
+ *   Spring Boot 内嵌的 Tomcat、Undertow、Jetty   "Tomcat started on port 8080 (http) with context path '/oa'"
+ *   Vite、Vue CLI、Next、CRA                     "Local:   http://localhost:5173/oa/"
+ *   jetty-maven-plugin 这类                      "Started o.e.j.m.p.MavenWebAppContext@1a2b{oa,/oa,file:///…}"
+ *   外置 Tomcat                                  部署了的 webapps 下的目录、war，conf/Catalina/localhost 下的 xml。去掉 Tomcat 自带的
+ *                                                docs、examples、manager；还剩几个就再去掉 ROOT；剩一个才算，剩几个说不准，返回 null
+ */
+function contextFromLog(text) {
+  const t = String(text || '').replace(/\x1b\[[0-9;]*m/g, '');
+  let m = /started on port[^\n]*?with context path '([^']*)'/i.exec(t);
+  if (m) return normCtx(m[1]);
+  m = /Local:\s+https?:\/\/[^\s/]+(\/\S*)?/i.exec(t);
+  if (m) return normCtx(m[1]);
+  m = /WebAppContext@\w+\{([^}\n]*)\}/.exec(t);
+  if (m) { const p = m[1].split(',').map((s) => s.trim()).find((s) => s.startsWith('/')); if (p !== undefined) return normCtx(p); }
+  const apps = new Set();
+  const re = /\[([^\]\n]*?[\\/](?:webapps[\\/]([^\\/\]\n]+?)(?:\.war)?|Catalina[\\/][^\\/\]\n]+[\\/]([^\\/\]\n]+?)\.xml))\]/gi;
+  while ((m = re.exec(t))) apps.add(m[2] || m[3]);
+  let names = [...apps].filter((n) => !TOMCAT_OWN.has(n));
+  if (names.length > 1) names = names.filter((n) => n !== 'ROOT');
+  if (names.length !== 1) return null;
+  const n = names[0].replace(/##.*$/, '');
+  return n === 'ROOT' ? '' : normCtx(n.replace(/#/g, '/'));
+}
+/**
+ * 起来了的网页服务的访问地址：http://127.0.0.1:30010/oa。上下文路径先看日志；日志里没说的（Spring Boot 1.x 不说）看 Spring 的配置
+ * （运行目录，命令里 -pl 写了模块的再看模块）；都没有按根。只答 ::1 的写 localhost（127.0.0.1 上打不开）
+ */
+function webUrl(rec, host, logText) {
+  let ctx = contextFromLog(logText);
+  if (ctx === null) {
+    ctx = '';
+    try {
+      const O = require('../lib/onboard');
+      const pl = /(?:^|\s)(?:-pl|--projects)\s+("?)([^\s"]+)\1/.exec(rec.cmd || '');
+      const dirs = [rec.cwd].concat(pl ? pl[2].split(',').filter((x) => x && !/^[!:]/.test(x)).map((x) => path.join(rec.cwd, x)) : []);
+      for (const d of dirs) { const f = O.springFacts(d, new Set()); if (f.ctx) { ctx = normCtx(f.ctx); break; } }
+    } catch (e) { ctx = ''; }
+  }
+  return 'http://' + (host === '::1' ? 'localhost' : '127.0.0.1') + ':' + rec.port + (ctx || '/');
 }
 const NO_HTTP_MS = 60000;
 const NO_HTTP_NOTE = '，端口通了 60 秒一直没答 HTTP，当它不是网页服务';
@@ -677,11 +725,15 @@ async function fetchMissing(rec) {
 async function waitUp(rec, waitSec) {
   const t0 = Date.now();
   let deadAt = 0, offset = 0, carry = '', sign = '', fail = '', openAt = 0, lastHttp = 0, signAt = 0;
-  const done = async (up, how) => {
+  const done = async (up, how, host) => {
     // 记下它起的每个进程：停的时候一个个清掉。听端口的进程单独说：看进程列表时认的是它，不是看管进程
     const table = procTable();
     const tree = descendants(rec.pid, table).map((p) => ({ pid: p.pid, name: p.name, created: p.created }));
     for (const pid of listeners(rec.port)) { const p = table.find((x) => x.pid === pid); if (p && !tree.some((x) => x.pid === pid) && belongs(procInfo(pid), rec, true)) tree.push({ pid: p.pid, name: p.name, created: p.created }); }
+    // 访问地址记进记录：状态栏、status、"已经在跑"都读它。不答 HTTP 的（不是网页服务）没有地址
+    let url = '';
+    if (up === 'http') { try { url = webUrl(rec, host, logSince(rec.log, 0).text); } catch (e) { url = 'http://127.0.0.1:' + rec.port + '/'; } }
+    rec.url = url;
     try { fs.writeFileSync(recFile(rec.name), JSON.stringify(Object.assign({}, rec, { tree, upAt: Date.now() }), null, 2)); } catch (e) { /* 记不了就按父子关系停 */ }
     const who = whoListens(rec.port);
     // 耗时异常自动发现、上报（问题表第 20 条，C7）：这次调用起的才算；接着等上一次没起完的不算
@@ -690,7 +742,7 @@ async function waitUp(rec, waitSec) {
     // 这一行放在最后：输出的最后一行就是结果
     // 测完不主动停（用户 2026-11-17 定的）：服务留着给用户看，用户说关再停
     console.log('测完服务留着，不要主动停；用户说关再停：node "' + __filename + '" stop --name ' + rec.name + (opt('dir') ? ' --dir "' + dir + '"' : ''));
-    console.log('起来了：' + rec.name + '，端口 ' + rec.port + (rec.auto ? '（自动挑的' + (rec.avoid && rec.avoid.length ? '，避开了项目配置的 ' + rec.avoid.join('、') : '') + '，看页面、调接口都用它）' : '') + '，用了 ' + Math.round((Date.now() - rec.startedAt) / 1000) + ' 秒' + (up === 'port' ? NO_HTTP_NOTE : '') + (how ? '，' + how : '') + (rec.hot ? '。会热更新：改了代码不用重启，再 start 直接用' : '') + (who ? '。听这个端口的是 ' + who : '') + '。日志 ' + path.relative(process.cwd(), rec.log));
+    console.log('起来了：' + rec.name + '，端口 ' + rec.port + (rec.auto ? '（自动挑的' + (rec.avoid && rec.avoid.length ? '，避开了项目配置的 ' + rec.avoid.join('、') : '') + '，看页面、调接口都用它）' : '') + (url ? '，访问地址 ' + url : '') + '，用了 ' + Math.round((Date.now() - rec.startedAt) / 1000) + ' 秒' + (up === 'port' ? NO_HTTP_NOTE : '') + (how ? '，' + how : '') + (rec.hot ? '。会热更新：改了代码不用重启，再 start 直接用' : '') + (who ? '。听这个端口的是 ' + who : '') + '。日志 ' + path.relative(process.cwd(), rec.log));
     return 0;
   };
   let lastProbe = 0, lastOpen = false;
@@ -731,10 +783,11 @@ async function waitUp(rec, waitSec) {
     // 日志说起好了就发 HTTP 确认；日志里认不出标志的（别的框架），端口通了 3 秒发第一次，之后每 10 秒一次
     if (open && (sign || (lastHttp ? Date.now() - lastHttp >= HTTP_EVERY : Date.now() - openAt >= FIRST_HTTP_MS))) {
       lastHttp = Date.now();
-      if (await httpAnswers(rec.port)) {
+      const host = await httpAnswers(rec.port);
+      if (host) {
         // 等 HTTP 的这几秒里日志可能刚写了起好了：再看一眼，结果行才说得清（慢的机器上 HTTP 先回来）
         if (!sign) { const late = logSince(rec.log, offset); for (const l of (carry + late.text).split(/\r?\n/)) if (!sign && LOG_UP.test(l)) sign = l.trim().slice(0, 160); }
-        return done('http', sign ? '日志里看到 "' + sign + '"' : '');
+        return done('http', sign ? '日志里看到 "' + sign + '"' : '', host);
       }
       if (Date.now() - openAt > NO_HTTP_MS) return done('port', sign ? '日志里看到 "' + sign + '"' : '');
     }
@@ -925,7 +978,7 @@ async function start() {
     if (!changed.length && same(rec)) {
       for (const l of afterUp(rec, true)) console.log(l);
       const who = whoListens(rec.port);
-      console.log('已经在跑：' + name + '（端口 ' + rec.port + '，' + ago(rec.startedAt) + '起的' + (who ? '，听这个端口的是 ' + who : '') + '）' + (hot ? '，会热更新，改了代码不用重启' : '，启动之后代码没改过') + '。直接用，不用再起。要强制重启加 --restart。');
+      console.log('已经在跑：' + name + '（端口 ' + rec.port + (rec.url ? '，访问地址 ' + rec.url : '') + '，' + ago(rec.startedAt) + '起的' + (who ? '，听这个端口的是 ' + who : '') + '）' + (hot ? '，会热更新，改了代码不用重启' : '，启动之后代码没改过') + '。直接用，不用再起。要强制重启加 --restart。');
       return 0;
     }
     console.log(name + ' 在跑（端口 ' + rec.port + '，' + ago(rec.startedAt) + '起的），' + (!same(rec) ? '启动命令、端口或运行目录变了' : '但它跑的不是现在的代码（之后改过：' + changed.slice(0, 5).join('、') + (changed.length > 5 ? ' 等 ' + changed.length + ' 个' : '') + '）') + '：停掉，在同一个端口重启。');
@@ -1015,12 +1068,12 @@ async function status() {
     if (!open) { console.log(r.name + '：还在启动（进程 ' + r.pid + ' 在，端口 ' + r.port + ' 还没通，' + ago(r.startedAt) + '起的）。等一会儿；start 一次会接着等它。\n  命令：' + r.cmd + '\n  日志：' + r.log); continue; }
     const changed = !hotRec(r) ? changedSince(r.startedAt, r.cwd, r.snap) : [];
     const who = whoListens(r.port);
-    console.log(r.name + '：在跑，端口 ' + r.port + (r.auto ? '（自动挑的）' : '') + (who ? '，听这个端口的是 ' + who : '') + '，' + ago(r.startedAt) + '起的' + (hotRec(r) ? '，会热更新，改了代码不用重启' : changed.length ? '，之后代码改过（' + changed.slice(0, 3).join('、') + (changed.length > 3 ? ' 等' : '') + '），测之前要 start 一下（会自动重启）' : '，跑的是现在的代码') + '\n  命令：' + r.cmd + '\n  运行目录：' + (r.cwd || dir) + '\n  日志：' + r.log);
+    console.log(r.name + '：在跑，端口 ' + r.port + (r.auto ? '（自动挑的）' : '') + (r.url ? '，访问地址 ' + r.url : '') + (who ? '，听这个端口的是 ' + who : '') + '，' + ago(r.startedAt) + '起的' + (hotRec(r) ? '，会热更新，改了代码不用重启' : changed.length ? '，之后代码改过（' + changed.slice(0, 3).join('、') + (changed.length > 3 ? ' 等' : '') + '），测之前要 start 一下（会自动重启）' : '，跑的是现在的代码') + '\n  命令：' + r.cmd + '\n  运行目录：' + (r.cwd || dir) + '\n  日志：' + r.log);
   }
   return 0;
 }
 
-module.exports = { changedSince, codeSnap, belongs, whoStarted, listeners, procInfo, sameProc, procTable, descendants, hotOf };
+module.exports = { changedSince, codeSnap, belongs, whoStarted, listeners, procInfo, sameProc, procTable, descendants, hotOf, contextFromLog, webUrl };
 if (require.main === module && sub === '__keep') keep();
 else if (require.main === module) {
   const f = { start, stop, status }[sub];

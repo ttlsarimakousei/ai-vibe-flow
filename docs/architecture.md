@@ -253,6 +253,6 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 核对和改法见 [feedback-20261117.md](feedback-20261117.md)。结构上的变化：
 
 - **起服务不拦、关服务要问**（`flow-policy.actionIssue`、`flow-policy.stopIssue`、`guard-commit`）：`startCommand` 认出的只起服务的命令直接放行。`stopIssue` 认 `devserver.js stop`（同一条里又 `start` 的是重启，不管）；这一轮用户原话 `intent.stopService`、或者提问框问关服务（`intent.asksStop`）答了关，就不管；否则人工弹确认框（和推送的确认合在一个框里），全自动 `stop-service` 拦下。`ask-timeout` 到点对关服务按不允许。
-- **状态栏第三行**（`statusline.runningLine`）：读 devserver 的全机登记 `state/devserver.json` 和每条记录文件，看管进程用 `process.kill(pid, 0)` 看还在不在，运行目录在当前目录下面或上面的才列。`big-task.bar` 的 `next` 照旧算，状态栏不显示。
+- **状态栏第三行**（`statusline.runningLine`）：读 devserver 的全机登记 `state/devserver.json` 和每条记录文件，看管进程用 `process.kill(pid, 0)` 看还在不在，运行目录在当前目录下面或上面的才列。起好了的写记录里的 `url`（devserver 答了 HTTP 时用 `contextFromLog`、`webUrl` 算好写进 `.vibe/run/<名字>.json`，带上下文路径），没有 `url` 的写端口；状态栏刷得勤，不现读日志、配置。`big-task.bar` 的 `next` 照旧算，状态栏不显示。
 - **跨壳子开工**（`session-projects.nearChanges`、`apply-scope.grant`、`review-runner.changeOf`）：话里点名、当前目录下找不到的变更，按名字到上一级目录下的别的目录、上两级目录下再下一层找 `openspec/changes/<名字>`；`grant` 找到唯一一个就开它（这边 plan.md 的大任务也列了它时一起进范围），开工范围的 `roots` 是那个壳子和它的子项目。`review.js --change` 同样找。
 - **验证证据在壳子里分仓库记**（`evidence.recordTool`、`evidence.shellTargets`、`evidence.current`）：壳子根跑、没点子项目的命令，会话用编辑工具改过哪些子项目就各记一条（同一条命令记同一个 `cmd` 和 `parts`）；一个子项目都没改过的照旧算壳子加全部子项目的整个指纹。`current` 查壳子时，壳子名下有记录才算整个指纹；同一个 `cmd` 的几条要都还对才算（复审 R1：改了 B，A 那条不能单独顶着）。

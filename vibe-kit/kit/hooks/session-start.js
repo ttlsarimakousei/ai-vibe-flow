@@ -247,7 +247,7 @@ async function handle(j) {
           let pidAlive = false;
           try { process.kill(rec.pid, 0); pidAlive = true; } catch (e) { pidAlive = !!e && e.code === 'EPERM'; }
           const up = pidAlive && await portOpen(rec.port);
-          if (up) { seenPorts.add(rec.port); running.push((repos.length ? path.basename(r) + ' 的 ' : '') + rec.name + '（端口 ' + rec.port + '，' + new Date(rec.startedAt).toLocaleString('zh-CN', { hour12: false }) + ' 起的）'); }
+          if (up) { seenPorts.add(rec.port); running.push((repos.length ? path.basename(r) + ' 的 ' : '') + rec.name + '（端口 ' + rec.port + (rec.url ? '，访问地址 ' + rec.url : '') + '，' + new Date(rec.startedAt).toLocaleString('zh-CN', { hour12: false }) + ' 起的）'); }
           else if (!pidAlive && !(await portOpen(rec.port))) { try { fs.unlinkSync(path.join(rd, f)); } catch (e) { /* 删不掉就算了 */ } }
         }
       }
@@ -259,7 +259,7 @@ async function handle(j) {
           if (!e || seenPorts.has(e.port) || !e.cwd || !under(e.cwd)) continue;
           let rec; try { rec = JSON.parse(fs.readFileSync(e.file, 'utf8')); } catch (x) { continue; }
           let pidAlive = false; try { process.kill(rec.pid, 0); pidAlive = true; } catch (x) { pidAlive = !!x && x.code === 'EPERM'; }
-          if (pidAlive && await portOpen(rec.port)) { seenPorts.add(rec.port); running.push(rec.name + '（端口 ' + rec.port + '，运行目录 ' + rec.cwd + '，' + new Date(rec.startedAt).toLocaleString('zh-CN', { hour12: false }) + ' 起的）'); }
+          if (pidAlive && await portOpen(rec.port)) { seenPorts.add(rec.port); running.push(rec.name + '（端口 ' + rec.port + (rec.url ? '，访问地址 ' + rec.url : '') + '，运行目录 ' + rec.cwd + '，' + new Date(rec.startedAt).toLocaleString('zh-CN', { hour12: false }) + ' 起的）'); }
         }
       } catch (e) { /* 没有登记 */ }
       if (running.length) out.push('以前起的服务还在跑：' + running.join('、') + '。要测就照样用 node "' + path.join(KIT, 'tools', 'devserver.js') + '" start …（它记着这些服务，跑的不是现在的代码会在同一个端口自动重启），不要另起一个、不要换端口；不要主动停，用户说关再 stop。');

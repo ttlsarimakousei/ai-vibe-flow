@@ -1,7 +1,7 @@
 'use strict';
 /*
  * 状态栏（第 46、47 条）：没进流程不显示 change，只有一行；流程里第一行目录、上下文、自动，第二行步骤条。
- * 第三行 2026-11-17 起是这个目录里 devserver 起着的服务和端口（用户定的，替代"下一项或等待"）。
+ * 第三行 2026-11-17 起是这个目录里 devserver 起着的服务和端口（用户定的，替代"下一项或等待"），2026-12-02 起端口换成完整的访问地址。
  * 模型名、自动压缩、"当前生效"、用量都没了。折叠、截断、缓存。
  * 用法：node dev/test-statusline-bar.js [旧版套件目录]（拿 2248 跑要不过）
  */
@@ -102,15 +102,19 @@ H.section('在跑的服务（2026-11-17 起第三行）');
   const other = path.join(h.work, 'elsewhere');
   const rec = (dir, name, port, extra) => { const f = path.join(dir, '.vibe', 'run', name + '.json'); H.write(f, JSON.stringify(Object.assign({ name, pid: process.pid, port, cwd: dir, startedAt: Date.now(), upAt: Date.now() }, extra))); return f; };
   const reg = {};
-  reg['30010'] = { port: 30010, name: 'backend', file: rec(sub, 'backend', 30010), cwd: sub };
-  reg['31234'] = { port: 31234, name: 'front', file: rec(p.proj, 'front', 31234, { upAt: 0 }), cwd: p.proj };
+  reg['30010'] = { port: 30010, name: 'backend', file: rec(sub, 'backend', 30010, { url: 'http://127.0.0.1:30010/oa' }), cwd: sub };
+  reg['31234'] = { port: 31234, name: 'front', file: rec(p.proj, 'front', 31234, { upAt: 0, url: 'http://127.0.0.1:31234/' }), cwd: p.proj };
+  reg['35000'] = { port: 35000, name: 'tcp', file: rec(p.proj, 'tcp', 35000, { url: '' }), cwd: p.proj };
+  reg['36000'] = { port: 36000, name: 'old', file: rec(p.proj, 'old', 36000), cwd: p.proj };
   reg['32000'] = { port: 32000, name: 'gone', file: rec(p.proj, 'gone', 32000, { pid: 999999 }), cwd: p.proj };
   reg['33000'] = { port: 33000, name: 'other', file: rec(other, 'other', 33000), cwd: other };
   reg['34000'] = { port: 34000, name: 'stopped', file: path.join(p.proj, '.vibe', 'run', 'stopped.json'), cwd: p.proj };
   H.write(path.join(h.kit, 'state', 'devserver.json'), JSON.stringify(reg));
   const ls = run({}, p.proj, 's-run');
   const line = ls.find((l) => /^在跑：/.test(l)) || '';
-  H.ok('没进流程也显示：在跑的服务和端口', /backend :30010/.test(line) && /front :31234（启动中）/.test(line), ls);
+  H.ok('没进流程也显示：起好了的写完整的访问地址，带上下文路径（2026-12-02，since NEXT）', /backend http:\/\/127\.0\.0\.1:30010\/oa( |$)/.test(line) && !/backend :30010/.test(line), ls);
+  H.ok('还在起的写端口和"（启动中）"，不写地址', /front :31234（启动中）/.test(line) && !/31234\//.test(line), line);
+  H.ok('不答 HTTP 的、老版本记的（没有地址）照旧写端口', /tcp :35000/.test(line) && /old :36000/.test(line), line);
   H.ok('看管进程没了的、记录删了的、别的项目的不显示', !/gone|stopped|other/.test(line), line);
   H.ok('壳子的子项目里起的也算这个目录的', /backend/.test(line), line);
   H.write(path.join(h.kit, 'state', 'devserver.json'), '{}');
