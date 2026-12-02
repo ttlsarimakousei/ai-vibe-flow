@@ -6,6 +6,7 @@
  *     写需求那一段：选推荐的写进需求，写进去的地方标"（用户没回，按推荐定的）"，记进 revisions.md，最后交代时列出来（仓库主人选的"按推荐定，标出来"）；
  *     做任务、核验那一段：照自动模式的规矩自己定、记进 revisions.md；普通任务：自己定，交代时说清替用户定了什么。
  *     需求审过问"开始实施 / 先不实施"的那一问：到点钩子替用户开工（登记开工范围、进做任务那一段），仓库主人选的"问，没人答到点就开工"。
+ *     问的是要不要自测、审查的：这一轮它定了跑就跑，自测、审查的检查不再拦（#506、#515，见 selfDecide）。
  *     别的不替用户选选项：脚本选了的话，会话记录里就是"用户答了"，推送、归档这些认用户表态的检查会当成用户点了头。
  *   别的工具的权限确认框：到点按"允许"（仓库主人定的）。命令里像推送、发布的除外：按"不允许"收掉，留给用户。
  *     跑查库、redis 工具的命令也按"不允许"（复审 R1）：那两个工具认"用户在不在"看钩子跑命令前留的条子，两分钟内才算数；
@@ -148,12 +149,13 @@ function decide(j, waitMs, found) {
       return answer({ behavior: 'deny', message: '[vibe-kit] 开工那一问发出 ' + waited + '没人答。没替用户开工：问题里要点名一个变更、它的需求要整套审过，会话记录里要找得到这一问，有一样对不上。不要自己开工，停在这里，写进最后的交代，等用户回来说开工。' });
     }
     for (const q of qs.slice(0, 4)) note({ kind: 'ask', title: clip(q && q.question, 160), detail: ((q && q.options) || []).map((o) => clip(o && o.label, 40)).join(' / ') + '；等了 ' + waited + '没人答，让它自己定了' });
+    const self = selfDecide(j, qs);
     S.hookLog('ask-timeout 提问框等了 ' + waited + '没人答，收掉让模型自己定：' + clip(qs.map((q) => q && q.question).join('；'), 80));
     const head = '[vibe-kit] 这个提问框发出 ' + waited + '没人答，按用户不在处理。这一问你自己定：选你推荐的那一项，拿不准就选改动最小、最容易改回来的；';
     const how = !st.on ? '最后交代时说清你替用户定了什么、为什么，接着做。'
       : st.stage !== 'apply' ? '定的内容写进需求文档的，在写进去的那句话后面标"（用户没回，按推荐定的）"；还没建变更、在探索的，写进探索记录"定了的"一节，带同样的标记；建了变更的，再记一条进它的 revisions.md（起因：用户没回，按推荐定的）。最后交代时把这几处列出来，让用户回来改。接着做。'
         : '把问的是什么、你怎么定的记进 revisions.md（起因：自动模式决定，用户没回），写进最后的交代，接着做。';
-    return answer({ behavior: 'deny', message: head + how + HARD + '同一个问题不要再问一遍。' + askRecords(j, qs.slice(0, 4), waited) });
+    return answer({ behavior: 'deny', message: head + how + HARD + '同一个问题不要再问一遍。' + self + askRecords(j, qs.slice(0, 4), waited) });
   }
   const cmd = String((j.tool_input && j.tool_input.command) || '');
   const what = tool + (cmd ? '：' + clip(cmd, 120) : '');
@@ -189,6 +191,28 @@ function decide(j, waitMs, found) {
 }
 
 const HARD = '要用户本人点头的事不能自己定（推送、归档、发布、还原不了的删）：那一步留给用户，写进最后的交代，接着做别的；没有别的可做就收工。';
+// 问的是要不要自测、审查（和 lib/session-voice.js 的 SAID.test、SAID.review 一个认法）
+const ASK_TOPICS = { test: /自测|测试|验证|复验|看页面|起服务|量一下|测量|实测|看(?:一下|下)?效果|截图比对/, review: /审查|审核|复审|审一下|审审|再审|多角度讨论/ };
+/**
+ * 问自测、审查的提问框到点：记下这一轮（用户这一轮开头那一次开口）它可以自己定（#506、#515）。自测、审查的检查（lib/flow-policy.js 的
+ * askTimedOut）照这个放行，用户再开口就不算了。以前让它自己定，那道检查却只认用户的话，跑探针、看页面都拦，又不让再问。返回交代里加的一句
+ */
+function selfDecide(j, qs) {
+  try {
+    const text = qs.map((q) => [q && q.question].concat(((q && q.options) || []).map((o) => o && o.label)).join(' ')).join(' ');
+    const topics = Object.keys(ASK_TOPICS).filter((k) => ASK_TOPICS[k].test(text));
+    if (!topics.length || !j.session_id || !j.transcript_path) return '';
+    const S = require('../lib/session');
+    const turn = S.turnVoices(S.tailEntries(j.transcript_path, 3000000));
+    if (!turn.length) return '';
+    const key = S.voiceKey(turn[0]);
+    // 同一轮里先后几个提问框到点（先问审查、后问自测）：话题合起来，不盖掉前面的
+    const old = S.readState(j.session_id + '-ask-timeout');
+    const all = old && old.turn === key && Array.isArray(old.topics) ? [...new Set(old.topics.concat(topics))] : topics;
+    S.writeState(j.session_id + '-ask-timeout', { turn: key, topics: all, at: Date.now() });
+    return '你定了要' + topics.map((k) => (k === 'test' ? '自测' : '审查')).join('、') + '的，这一轮直接跑，钩子不再拦；定了不做的就不做。';
+  } catch (e) { return ''; }
+}
 const DECIDED = 'node "' + path.join(__dirname, '..', 'tools', 'decided.js').split(path.sep).join('/') + '"';
 
 /** 记一件到点替用户定的事（lib/auto-decisions.js，问题表第 94 条）。记不了返回 null，不影响收框 */

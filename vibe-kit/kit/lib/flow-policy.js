@@ -393,6 +393,21 @@ function instruction(dir, point) {
 }
 function entriesOf(j) { return j.transcript_path ? S.tailEntries(j.transcript_path, 3000000) : []; }
 function explicit(j, action) { return S.userSaid(entriesOf(j), action).ok; }
+/**
+ * 这一轮里问自测（审查）的提问框到点没人答、钩子让它自己定了（hooks/ask-timeout.js 记在 <会话>-ask-timeout）：用户还没再开口、
+ * 之后也没在提问框里说不要，就算它可以自己跑。"这一轮"按 turnVoices 的开头那一次开口认
+ */
+function askTimedOut(j, topic) {
+  try {
+    if (!j.session_id) return false;
+    const st = S.readState(j.session_id + '-ask-timeout');
+    if (!st || !Array.isArray(st.topics) || !st.topics.includes(topic) || !st.turn) return false;
+    const entries = entriesOf(j);
+    const turn = S.turnVoices(entries);
+    if (!turn.length || S.voiceKey(turn[0]) !== st.turn) return false;
+    return !S.userDeclined(entries, topic);
+  } catch (e) { return false; }
+}
 // 提示只记发过哪条，不生成“未审查/未测试”任务，也不登记放弃状态。
 function oncePrompt(j, id, signature, text) { return once(j, id, signature, text); }
 function once(j, id, signature, text) {
@@ -573,6 +588,9 @@ function actionIssue(j) {
     return '';
   }
   let used = '';
+  // 问自测、审查的提问框到点没人答，钩子让它自己定（#506、#515）：这一轮（用户再开口之前）它定了跑就跑，不再拦。
+  // 以前钩子让它自己定、又说"同一个问题不要再问一遍"，这里却只认用户的话，怎么做都过不去
+  if (askTimedOut(j, review ? 'review' : 'test')) return '';
   if (explicit(j, review ? 'review' : 'test')) {
     if (!review) return '';
     const permit = require('./permissions').allow(j, 'review', j.cwd, j.tool_use_id);
