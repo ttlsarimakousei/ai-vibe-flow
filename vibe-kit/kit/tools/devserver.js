@@ -56,6 +56,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 这次调用从什么时候开始（耗时分两段：devserver 自己的准备、命令开始到答 HTTP）；这次是不是改了代码在重启（C7）
 const T0 = Date.now();
 let RESTART = false;
+// 这次调用里停旧服务用了多久（#500：重启时停旧的 Java 要等它退、等端口空出来，以前算进"准备（devserver 的检查）"，报成 devserver 自己慢）
+let STOP_MS = 0;
 
 // ---------- 参数 ----------
 const argv = process.argv.slice(2);
@@ -737,7 +739,7 @@ async function waitUp(rec, waitSec) {
     try { fs.writeFileSync(recFile(rec.name), JSON.stringify(Object.assign({}, rec, { tree, upAt: Date.now() }), null, 2)); } catch (e) { /* 记不了就按父子关系停 */ }
     const who = whoListens(rec.port);
     // 耗时异常自动发现、上报（问题表第 20 条，C7）：这次调用起的才算；接着等上一次没起完的不算
-    if (rec.startedAt >= T0 && !rec.retriedOnline && !(rec.fetched && rec.fetched.length)) { try { const line = require('../lib/perf').noteStart({ kind: RESTART ? 'restart' : 'first', root: rec.cwd, command: rec.cmd, prepMs: rec.startedAt - T0, startMs: Date.now() - rec.startedAt, log: (() => { try { const b = fs.readFileSync(rec.log); return b.slice(Math.max(0, b.length - 2000000)).toString('utf8'); } catch (e) { return ''; } })() }); if (line) console.log(line); } catch (e) { /* 记不了不影响起服务 */ } }
+    if (rec.startedAt >= T0 && !rec.retriedOnline && !(rec.fetched && rec.fetched.length)) { try { const line = require('../lib/perf').noteStart({ kind: RESTART ? 'restart' : 'first', root: rec.cwd, command: rec.cmd, prepMs: Math.max(0, rec.startedAt - T0 - STOP_MS), stopMs: STOP_MS, startMs: Date.now() - rec.startedAt, log: (() => { try { const b = fs.readFileSync(rec.log); return b.slice(Math.max(0, b.length - 2000000)).toString('utf8'); } catch (e) { return ''; } })() }); if (line) console.log(line); } catch (e) { /* 记不了不影响起服务 */ } }
     for (const l of afterUp(rec, up === 'http')) console.log(l);
     // 这一行放在最后：输出的最后一行就是结果
     // 测完不主动停（用户 2026-11-17 定的）：服务留着给用户看，用户说关再停
@@ -983,7 +985,9 @@ async function start() {
     }
     console.log(name + ' 在跑（端口 ' + rec.port + '，' + ago(rec.startedAt) + '起的），' + (!same(rec) ? '启动命令、端口或运行目录变了' : '但它跑的不是现在的代码（之后改过：' + changed.slice(0, 5).join('、') + (changed.length > 5 ? ' 等 ' + changed.length + ' 个' : '') + '）') + '：停掉，在同一个端口重启。');
     RESTART = true;
+    const s0 = Date.now();
     const s = await stopRec(rec);
+    STOP_MS += Date.now() - s0;
     if (!s.free) { console.log('没起来：旧的没停干净，端口 ' + port + ' 还被占着：' + (s.left.map((i) => (i.name || '进程') + '（PID ' + i.pid + '）').join('、') || '查不到是哪个进程') + '。没有起新的。'); return 1; }
   } else if (rec) {
     // 记录里的进程已经不在了（号被别的程序拿去了的不碰），记录清掉
@@ -1019,8 +1023,11 @@ async function start() {
       return 1;
     }
     console.log('端口 ' + port + ' 被这个项目的进程占着（' + who.map((x) => (x.i.name || '进程') + ' PID ' + x.i.pid + (x.i.created ? '，' + ago(x.i.created) + '起的' : '') + '，' + (x.by === 'keeper' ? 'Claude 用 devserver 起的，记录丢了' : x.by === 'claude' ? 'Claude Code 起的' : x.by === 'orphan' ? '起它的程序已经不在了' : '用户起的，按 --takeover 接管')).join('；') + '）：先停掉，再在这个端口起。');
+    const k0 = Date.now();
     for (const x of who) killTree(x.i.pid);
-    if (!(await waitClosed(port, 8000))) { console.log('停不掉占着端口 ' + port + ' 的进程，没有起新的。'); return 1; }
+    const closed = await waitClosed(port, 8000);
+    STOP_MS += Date.now() - k0;
+    if (!closed) { console.log('停不掉占着端口 ' + port + ' 的进程，没有起新的。'); return 1; }
   }
   // 不每次去私服查依赖（问题表第 35 条）：没写 -o 的 Maven 命令加上；比同一个服务时还看当初要求的命令
   const offlineCmd = require('../lib/maven-offline').addOffline(command);

@@ -44,7 +44,7 @@ function parseLog(text) {
 }
 function mode(cfg) { const v = (cfg || S.readConfig()).perfReport; return ['on', 'local', 'off'].includes(v) ? v : 'on'; }
 /**
- * 起完服务记一次。o = { kind: 'first' | 'restart', root, command, prepMs, startMs, log, cfg, now, freemem（测试用，默认取本机的） }
+ * 起完服务记一次。o = { kind: 'first' | 'restart', root, command, prepMs, stopMs（停旧服务，#500：不算 devserver 自己的检查）, startMs, log, cfg, now, freemem（测试用，默认取本机的） }
  * 返回要打在结果行前面的一行（没什么可说的返回 ''）
  */
 function noteStart(o) {
@@ -53,7 +53,7 @@ function noteStart(o) {
     const m = mode(cfg);
     if (m === 'off') return '';
     const now = Number(o.now) || Date.now();
-    const total = Math.max(0, Number(o.prepMs || 0) + Number(o.startMs || 0));
+    const total = Math.max(0, Number(o.prepMs || 0) + Number(o.stopMs || 0) + Number(o.startMs || 0));
     const key = hash(S.normKey(o.root || '')) + '|devserver-' + (o.kind || 'first') + '|' + signature(o.command);
     const facts = parseLog(o.log);
     const free = Number(o.freemem) > 0 ? Number(o.freemem) : os.freemem();
@@ -89,7 +89,7 @@ function noteStart(o) {
     });
     if (!allowed) return head + '，今天已经记过，不用处理。';
     const why = remote ? '每次都在查远端' : prepSlow ? 'devserver 自己的检查慢' : '启动比平时慢';
-    const table = ['| 段 | 这次 | 平时 |', '|---|---|---|', '| 准备（devserver 的检查） | ' + sec(o.prepMs || 0) + ' 秒 | — |', '| 启动（命令开始到答 HTTP） | ' + sec(o.startMs || 0) + ' 秒 | ' + (n >= 3 ? sec(base) + ' 秒（合计）' : '样本不够') + ' |'];
+    const table = ['| 段 | 这次 | 平时 |', '|---|---|---|', '| 准备（devserver 的检查） | ' + sec(o.prepMs || 0) + ' 秒 | — |', ...(Number(o.stopMs) > 0 ? ['| 停旧的服务（等进程退、端口空出来） | ' + sec(o.stopMs) + ' 秒 | — |'] : []), '| 启动（命令开始到答 HTTP） | ' + sec(o.startMs || 0) + ' 秒 | ' + (n >= 3 ? sec(base) + ' 秒（合计）' : '样本不够') + ' |'];
     const env = '空闲内存 ' + (free / 1073741824).toFixed(1) + ' / ' + (os.totalmem() / 1073741824).toFixed(1) + ' GB，CPU ' + os.cpus().length + ' 核，开机 ' + Math.round(os.uptime() / 60) + ' 分钟；日志里下载 ' + facts.downloads + ' 条、编译 ' + facts.compiled + ' 个文件' + (facts.appSec ? '、框架自报启动 ' + facts.appSec + ' 秒' : '');
     const fb = require('./feedback');
     const r = fb.record({

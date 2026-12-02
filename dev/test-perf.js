@@ -59,4 +59,16 @@ H.section('C7 耗时：签名、日志、判定、上报和防刷屏');
   }
 }
 
+H.section('#500：重启时停旧服务的用时单列，不算 devserver 自己的检查（since NEXT）');
+{
+  const h = H.makeHome('tpf2', FROM, { perfReport: 'on' });
+  const P = require(path.join(h.kit, 'lib', 'perf.js'));
+  const S = require(path.join(h.kit, 'lib', 'session.js'));
+  const recs = () => (fs.existsSync(path.join(h.kit, 'feedback')) ? fs.readdirSync(path.join(h.kit, 'feedback')).filter((n) => /\.md$/.test(n)).map((n) => H.read(path.join(h.kit, 'feedback', n))).join('\n') : '');
+  const st1 = P.noteStart({ kind: 'restart', root: path.join(h.work, 'p7'), command: 'mvn spring-boot:run', prepMs: 3000, stopMs: 40000, startMs: 3000, log: '', cfg: S.readConfig(), freemem: 8e9 });
+  H.ok('停旧服务 40 秒、自己的检查 3 秒：不报"慢在准备"', !/慢在准备/.test(st1), st1);
+  const st2 = P.noteStart({ kind: 'restart', root: path.join(h.work, 'p8'), command: 'mvn spring-boot:run', prepMs: 25000, stopMs: 6000, startMs: 3000, log: '', cfg: S.readConfig(), freemem: 8e9 });
+  H.ok('表里单列停旧服务的用时，合计算上它', /耗时：这次 34 秒/.test(st2) && /\| 停旧的服务（等进程退、端口空出来） \| 6 秒 \|/.test(recs()), [st2, recs().slice(-700)]);
+}
+
 H.done('耗时异常自动上报（C7）');
