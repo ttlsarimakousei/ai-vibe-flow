@@ -260,15 +260,42 @@ function repairJson(t) {
   return out.replace(/,(\s*[}\]])/g, '$1');
 }
 /** 模型执行接受问题时核对真人决定；手工 CLI 仍由执行者负责。 */
+/**
+ * 命令里的 $R、${R}、%R%、$env:R：先用同一条命令前面赋的值（R=…、export R=…、PowerShell 的 $R = …），再用环境变量（#494：
+ * R=…; node review.js run --decisions "$R/.vibe/tmp/x.json"，以前不展开，读不到就说"意见处理文件无法核对"）。返回 { text, missing }
+ */
+function expandVars(word, vars) {
+  const missing = [];
+  const get = (n) => (Object.prototype.hasOwnProperty.call(vars, n) ? vars[n] : process.env[n] !== undefined ? process.env[n] : (missing.push(n), null));
+  const text = String(word || '')
+    .replace(/\$\{?env:([A-Za-z_]\w*)\}?/gi, (m, n) => { const v = get(n); return v === null ? m : v; })
+    .replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g, (m, a, b) => { const v = get(a || b); return v === null ? m : v; })
+    .replace(/%([A-Za-z_]\w*)%/g, (m, n) => { const v = get(n); return v === null ? m : v; });
+  return { text, missing };
+}
 function decisionIssue(j) {
   const parser = require('../hooks/guard-commit'); const ps = j.tool_name === 'PowerShell';
+  const vars = {};
   for (const group of parser.splitCommand(String(j.tool_input && j.tool_input.command || ''), ps)) for (const segment of group) {
     const ws = parser.words(parser.scanRedirects(segment).rest, ps).map((w) => w.text);
+    // 前面赋的变量记下来：R=…、export R=…、set R=…、$R = …（PowerShell）
+    const asg = ws.length === 1 ? ws[0] : ws.length === 2 && /^(?:export|set|declare|local)$/i.test(ws[0]) ? ws[1] : '';
+    const m1 = /^([A-Za-z_]\w*)=(.*)$/s.exec(asg);
+    if (m1) { vars[m1[1]] = S.expandHome(m1[2]); continue; }
+    if (ps && ws.length === 3 && /^\$[A-Za-z_]\w*$/.test(ws[0]) && ws[1] === '=') { vars[ws[0].slice(1)] = S.expandHome(ws[2]); continue; }
     if (ws.length < 3 || !/^node(?:\.exe)?$/i.test(path.basename(ws[0].replace(/\\/g, '/'))) || S.normKey(path.resolve(j.cwd, S.expandHome(ws[1]))) !== S.normKey(path.join(S.KIT, 'tools/review.js'))) continue;
     const val = (k) => { const i = ws.indexOf(k); return i < 0 ? '' : S.expandHome(ws[i + 1] || ''); }; const cwd = path.resolve(j.cwd, val('--project') || '.'); const change = changeOf(cwd, val('--change'));
     let action = '';
     // run 带 --decisions 也是登记（20261109 起）：一样要核对"接受不改"有没有用户的决定
-    if (ws[2] === 'resolve' || (['run', 'prepare'].includes(ws[2]) && ws.includes('--decisions'))) { try { const d = JSON.parse(fs.readFileSync(path.resolve(j.cwd, val('--decisions')), 'utf8')); if ((d.findings || []).some((x) => x.action === 'accepted')) action = 'reviewAccept'; } catch (e) { return '意见处理文件无法核对，先检查 --decisions 文件'; } }
+    if (ws[2] === 'resolve' || (['run', 'prepare'].includes(ws[2]) && ws.includes('--decisions'))) {
+      const ex = expandVars(val('--decisions'), vars);
+      if (ex.missing.length) return '--decisions 的路径里有变量 ' + [...new Set(ex.missing)].map((n) => '$' + n).join('、') + ' 钩子展开不了（只认同一条命令里前面赋的值和环境变量）：写成完整路径再跑，例 --decisions "D:/项目/.vibe/tmp/decisions.json"';
+      const file = path.resolve(j.cwd, ex.text);
+      let text = '';
+      try { text = fs.readFileSync(file, 'utf8'); } catch (e) { return '意见处理文件无法核对：读不到 ' + file + '（' + (e.code === 'ENOENT' ? '文件不存在' : e.code || e.message) + '）。路径写对了再跑'; }
+      // 不带 JSON.parse 的报错原文：新版 Node 会带上文件开头几个字（硬规矩 6，路径指到令牌文件也不能漏）
+      try { const d = JSON.parse(text.replace(/^\uFEFF/, '')); if ((d.findings || []).some((x) => x.action === 'accepted')) action = 'reviewAccept'; } catch (e) { return '意见处理文件无法核对：' + file + ' 不是合法的 JSON。格式：{"findings":[{"id":"r1","action":"fixed","reason":"…"}]}'; }
+    }
     if (!action) continue;
     // 不走 OpenSpec 的审查（不带 --change）：按项目目录核对用户的决定（#234）
     const allowed = require('./permissions').allow(j, action, change ? change.dir : W.rootOf(cwd), j.tool_use_id);
