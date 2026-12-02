@@ -23,6 +23,8 @@ const HELP = [
   '  其它：--budget <秒> 这一次的预期用时（不截断，超了自动记问题反馈）',
   'status / cancel：和 run 一样的 --change、--mode、--point（不带变更名的再加同样的 --base），看结果或取消',
   'resolve：--change <变更名> --mode proposal|code --point <审查点> --decisions <处理明细 JSON>',
+  '  处理明细 JSON 是一个对象，不是裸数组；上一轮每条意见一项，reason 至少 10 个字、写可核对的依据（#504）：',
+  '    {"findings":[{"id":"r1","action":"fixed","reason":"OrderService.java 第 88 行加了空值判断"},{"id":"r2","action":"rejected","reason":"调用方已经在 Controller 校验过，这里不会为空"}]}',
   '  action：fixed 修了（P1、P2 修了要再审一轮，P3 不用）、rejected 不成立、accepted 用户定了不改、deferred 实现细节留给后面的文档（只有用户点名审单份文档时能用；审整套的 --point tasks 没有后面的文档，不能用）',
   '  不走 OpenSpec 的审查（run 时没带 --change）：resolve --mode code --project <项目> --decisions <处理明细 JSON>，决定记进 .vibe/reviews/plain/code.json',
 ].join('\n');

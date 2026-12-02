@@ -862,7 +862,7 @@ function resolve(opts) {
   const kind = opts.mode === 'proposal' ? 'proposal' : 'code';
   const r = pointRec ? Object.assign({}, pointRec, { reportFile: pointRec.report }) : S.reviewRecord(kind, change.dir); if (!r || !r.reportFile) throw new Error('没有可配对的完整审查报告');
   const report = JSON.parse(fs.readFileSync(r.reportFile, 'utf8')); const decisions = JSON.parse(fs.readFileSync(opts.decisions, 'utf8'));
-  if (!Array.isArray(decisions.findings)) throw new Error('处理记录需要 findings 数组');
+  if (!Array.isArray(decisions.findings)) throw new Error('处理记录需要 findings 数组：写成 {"findings":[{"id":"r1","action":"fixed","reason":"改了哪个文件哪一处（至少 10 个字）"}]}，不是裸数组');
   // deferred：实现细节留给后面的文档，只有需求文档能用（问题表第 37 条）
   // 审查点 tasks 审的是整套，没有后面的文档可留（第 57 条）：标 deferred 等于这条再没人看
   if (opts.point === 'tasks' && decisions.findings.some((x) => x.action === 'deferred')) throw new Error('审查点 tasks 审的是整套文档，没有后面的文档可留：实现细节写进 design 后标 fixed，不成立的标 rejected 写依据');
@@ -905,7 +905,7 @@ function resolvePlain(opts) {
   let report; try { report = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw new Error('没有这个项目不带变更的审查结果（' + file + '）；先 review.js prepare --mode code --project <项目> --base <提交>'); }
   if (report.status !== 'completed') throw new Error('这次审查没有完整完成（' + (report.status || '未知') + '），不能登记处理；先重新审查');
   const decisions = JSON.parse(fs.readFileSync(opts.decisions, 'utf8'));
-  if (!Array.isArray(decisions.findings)) throw new Error('处理记录需要 findings 数组');
+  if (!Array.isArray(decisions.findings)) throw new Error('处理记录需要 findings 数组：写成 {"findings":[{"id":"r1","action":"fixed","reason":"改了哪个文件哪一处（至少 10 个字）"}]}，不是裸数组');
   for (const issue of report.issues || []) { const d = decisions.findings.find((x) => x.id === issue.id); if (!d || !['fixed', 'rejected', 'accepted'].includes(d.action) || typeof d.reason !== 'string' || d.reason.trim().length < 10) throw new Error('每条意见都要对应处理动作和可核对依据：' + issue.id); }
   if (decisions.findings.length !== (report.issues || []).length || new Set(decisions.findings.map((x) => x.id)).size !== decisions.findings.length || decisions.findings.some((x) => !(report.issues || []).some((i) => i.id === x.id))) throw new Error('处理记录必须恰好对应报告中的意见');
   const fixed = decisions.findings.some((x) => x.action === 'fixed');
