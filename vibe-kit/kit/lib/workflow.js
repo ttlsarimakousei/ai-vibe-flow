@@ -6,6 +6,8 @@ const S = require('./session');
 const W = require('./workspace');
 const T = require('./task-types');
 const R = require('./redact');
+/** 没有可用的验证记录时说清为什么（#496、#517）；说不清返回 '' */
+const staleWhy = (root) => { try { return require('./evidence').staleWhy(root); } catch (e) { return ''; } };
 function read(f) { try { return fs.readFileSync(f, 'utf8'); } catch (e) { return ''; } }
 function alive(pid) { try { process.kill(Number(pid), 0); return true; } catch (e) { return false; } }
 function services(root) { const out = []; for (const r of [root].concat(S.isShell(root) ? S.nestedRepos(root) : [])) { const dir = path.join(r, '.vibe', 'run'); let names = []; try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch (e) { continue; } for (const f of names) try { const rec = JSON.parse(read(path.join(dir, f))); out.push({ name: rec.name, root: r, port: rec.port, url: rec.url || 'http://127.0.0.1:' + rec.port, backend: rec.backendUrl || '', owner: 'devserver', processAlive: alive(rec.pid) }); } catch (e) { /* 损坏记录不冒充服务 */ } } return out; }
@@ -61,7 +63,7 @@ function taskSelfTest(root, name, resultsFile) {
   const cwdRoot = path.dirname(task.osDir);
   let ran = 0; try { ran = require('./evidence').commands(cwdRoot).length; } catch (e) { ran = 0; }
   const auto = list.filter((x) => x.result === 'pass').length;
-  if (auto && !ran) throw new Error('这个项目里还没有本机跑过的验证命令记录，说 pass 对不上：先真跑用例（测试命令、接口、页面场景）再登记');
+  if (auto && !ran) throw new Error('这个项目里还没有本机跑过的验证命令记录，说 pass 对不上：先真跑用例（测试命令、接口、页面场景）再登记' + staleWhy(cwdRoot));
   B.setTaskState(task, { selfTest: { at: Date.now(), count: list.length, code: W.fingerprint(cwdRoot, 'code').hash, manual: list.filter((x) => x.result === 'manual').map((x) => x.case) } });
   return { ok: true, count: list.length, next: '全面自测登记了。把测试清单、实际结果、' + (B.suggestions(task).length ? '范围外建议、' : '') + '留给人工的用例交给用户，等用户人工核验，用户说归档才归档。' };
 }
@@ -82,7 +84,7 @@ function changeSelfTest(root, name, resultsFile) {
   if (fail.length) return { ok: false, failed: fail.map((x) => x.case), next: '有没过的用例：改完记进 ' + name + ' 的 revisions.md，重跑用例，再登记。' };
   const projectRoot = path.resolve(c.dir, '../../..');
   let ran = 0; try { ran = require('./evidence').commands(projectRoot).length; } catch (e) { ran = 0; }
-  if (list.some((x) => x.result === 'pass') && !ran) throw new Error('这个项目里还没有本机跑过的验证命令记录，说 pass 对不上：先真跑用例（测试命令、接口、页面场景）再登记');
+  if (list.some((x) => x.result === 'pass') && !ran) throw new Error('这个项目里还没有本机跑过的验证命令记录，说 pass 对不上：先真跑用例（测试命令、接口、页面场景）再登记' + staleWhy(projectRoot));
   require('./auto-run').noteChangeTest(c.dir, W.fingerprint(projectRoot, 'code').hash, list.filter((x) => x.result === 'manual').map((x) => x.case));
   return { ok: true, count: list.length, next: '自测登记了。把测试清单、实际结果、留给人工的用例交给用户，等用户核验，用户说归档才归档。' };
 }

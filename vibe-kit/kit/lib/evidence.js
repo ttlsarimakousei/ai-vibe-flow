@@ -16,12 +16,30 @@ const fs = require('fs');
 const path = require('path');
 const W = require('./workspace');
 const R = require('./redact');
+/**
+ * 项目说明里套件自己会改写、和验证结果无关的几行不算（#496、#517）：devserver 每起好一次服务改写"- 跑通的启动（名字，日期）"那一行，
+ * 后台自动探索每天重写标题里的日期。以前整份算哈希，起一次服务、过一天，之前跑过的验证全对不上，收工检查要登记自测又登记不进去
+ */
+function projectFacts(buf) {
+  const lines = String(buf).replace(/^﻿/, '').replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let skip = false;
+  for (const l of lines) {
+    if (/^\s*-\s*跑通的启动（/.test(l)) { skip = true; continue; }
+    if (skip && /^\s+\S/.test(l)) continue;
+    skip = false;
+    out.push(/^#\s*项目说明（vibe-kit 后台自动探索于[^）]*）/.test(l) ? '# 项目说明' : l);
+  }
+  return Buffer.from(out.join('\n'));
+}
+/** JAVA_HOME 的写法不同（Git Bash 里 /c/...、正反斜杠、大小写、末尾的斜杠）算同一个 */
+const javaHome = (v) => String(v || '').trim().replace(/\\/g, '/').replace(/^\/([a-zA-Z])(?=\/|$)/, '$1:').replace(/\/+$/, '').toLowerCase();
 function environment(root) {
   const S = require('./session');
   let local = ''; try { local = fs.readFileSync(path.join(S.KIT, 'local.json')); } catch (e) { /* 没有本机设置 */ }
   const project = [];
-  for (const f of ['db-crud.ini', 'redis.json', 'project.md']) { try { project.push(W.hash(fs.readFileSync(path.join(root || '.', '.vibe', f)))); } catch (e) { project.push('缺少'); } }
-  return W.hash(Buffer.concat([Buffer.from(JSON.stringify([process.version, process.env.JAVA_HOME || '', process.env.VIBE_KIT_TEST_ENV || '', project])), Buffer.from(local)]));
+  for (const f of ['db-crud.ini', 'redis.json', 'project.md']) { try { const b = fs.readFileSync(path.join(root || '.', '.vibe', f)); project.push(W.hash(f === 'project.md' ? projectFacts(b) : b)); } catch (e) { project.push('缺少'); } }
+  return W.hash(Buffer.concat([Buffer.from(JSON.stringify([process.version, javaHome(process.env.JAVA_HOME), process.env.VIBE_KIT_TEST_ENV || '', project])), Buffer.from(local)]));
 }
 const VIBE_SCRIPT = /\.vibe[\\/]\S*\.(?:bat|cmd|sh|ps1|js)$/i;
 /** 拆开的一段命令（词）：是不是真的在跑构建、测试、脚本 */
@@ -226,4 +244,19 @@ function current(root, kind) {
 }
 /** 当前有效的成功命令。kinds 给了只要这几类 */
 function commands(root, kinds) { return current(root).filter((r) => r.kind !== 'inspection' && (!kinds || kinds.includes(r.kind))).map((r) => r.command); }
-module.exports = { environment, actual, recordTool, current, commands, kindOf, onlyTemp };
+/**
+ * commands() 是空的时候说清为什么（#496、#517：只说"还没有本机跑过的验证命令记录"，模型查了半天才知道是环境指纹对不上）。
+ * 只看记在这个仓库名下的：代码没变、环境变了；或者都是改代码之前跑的。一条都没有返回 ''
+ */
+function staleWhy(root) {
+  try {
+    const S = require('./session');
+    const fp = W.fingerprint(root, 'code');
+    const rows = (S.readState('evidence').rows || []).filter((r) => r.ok && r.kind !== 'inspection' && S.normKey(r.root) === S.normKey(fp.root));
+    if (!rows.length) return '';
+    const same = rows.filter((r) => r.fingerprint === fp.hash);
+    if (same.length) return '（' + path.basename(fp.root) + ' 有 ' + same.length + ' 条本机跑过的记录、代码也没变，但跑的时候环境不一样：node 版本、JAVA_HOME，或者 .vibe 下的 db-crud.ini、redis.json、project.md 改过。在现在的环境里重跑一次再登记）';
+    return '（' + path.basename(fp.root) + ' 有 ' + rows.length + ' 条本机跑过的记录，都是代码改动之前跑的：改完要重跑再登记）';
+  } catch (e) { return ''; }
+}
+module.exports = { environment, actual, recordTool, current, commands, staleWhy, kindOf, onlyTemp };
