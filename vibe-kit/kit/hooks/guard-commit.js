@@ -151,10 +151,14 @@ function specWriteText(rel) {
 }
 function analyze(cmd, ps, st, cfg, depth) {
   // st.securityOnly：check() 开头那一遍，只查读令牌、结束进程（不登记阶段，不受 12 秒预算管；别的检查等正常那一遍）
-  if (!st.securityOnly) require('../lib/invocation').phase('分析执行命令');
+  // 分几个子阶段登记（#490、#492、#499、#512：0243 上几次 12 秒全花在"分析执行命令"、一条 git 都没跑，看不出慢在哪一步）。
+  // 预算用完时报的"阶段"就是停在哪一步
+  const ph = (n) => { if (!st.securityOnly) require('../lib/invocation').phase('分析执行命令' + (n ? '：' + n : '')); };
+  ph('审查决定');
   const decision = st.securityOnly ? '' : require('../lib/review-runner').decisionIssue(Object.assign({}, st.j, { cwd: st.dir, tool_input: { command: cmd } }));
   if (decision) { setBlock(st, 'review-decision', '[vibe-kit 审查决定] ' + decision); return; }
   if (!st.securityOnly && cfg.specGate !== false && !st.block) { let w = ''; try { w = specWriteWhole(cmd); } catch (e) { w = ''; checkFailed('Bash 改需求文档', st.j, e); } if (w) setBlock(st, 'spec-write', w); }
+  ph('拆命令');
   // 包装命令换过目录后，相对发布脚本也要按内层的目录检查。
   if (publishAnywhere(cmd, st.dir)) st.publishing = true;
   const { s, docs } = preprocess(cmd, ps);
@@ -175,6 +179,7 @@ function analyze(cmd, ps, st, cfg, depth) {
         if (vals.length && !vals.some((w) => dynamic(w) || /[*?]/.test(w.raw))) st.loops[w0[1].text] = vals.map((w) => w.text); else delete st.loops[w0[1].text];
       }
     }
+    ph('读令牌');
     // 令牌和模型的 key：什么时候都不给读
     if (!st.block) { let k = ''; try { k = keyFileIssue(segs, st.dir, st.hasReader, st.easy); } catch (e) { k = ''; checkFailed('读令牌和 key', st.j, e); } if (k) setBlock(st, 'kit', k); }
     const archiveStream = segs.some(x => { const h = headOf(x.ws); return archiveExtract.isArchive(h.name, x.ws.slice(h.i + 1)); });
@@ -205,9 +210,11 @@ function analyze(cmd, ps, st, cfg, depth) {
       }
       // 经过 devserver.js 起的：它自己查重、查端口，这一段里带的启动命令不拦（只免这一段，同一条命令里别的段照查）
       if (st.securityOnly) continue;
+      ph('起服务、改需求文档');
       const viaTool = ws.some((w) => /devserver\.js$/i.test(w.text));
       if (!viaTool && !st.block) { const s = serverStart(ws, head, st.dir); if (s) setBlock(st, 'server', serverMsg(s, st.dir)); }
       if (cfg.specGate !== false && !st.block) { let w = ''; try { w = specWriteIssue(x, head, st.dir); } catch (e) { w = ''; checkFailed('Bash 改需求文档', st.j, e); } if (w) setBlock(st, 'spec-write', w); }
+      ph('结束进程、解包');
       if (tidy && !st.block) { const p = processTarget(x, head, st.dir); if (p && tidy.blockOnce(st.j.session_id, p.key)) setBlock(st, 'process', tidy.processMsg(p.show)); }
       if (!st.block && !st.archiveUnknown) {
         const outputs = archiveStream ? x.redirs.map(r => ({ text: r.target, raw: r.target })) : [];
@@ -220,9 +227,11 @@ function analyze(cmd, ps, st, cfg, depth) {
         const p = archiveExtract.issue(head.name, ws.slice(head.i + 1), st.dir, outputs);
         if (p) setBlock(st, 'process', p.message, 'extract:' + p.key);
       }
+      ph('过程文件、归档');
       if (tidy && !st.block) { let k = ''; try { k = keepIssue(x, head, st.dir, st, cfg); } catch (e) { k = ''; checkFailed('留过程文件', st.j, e); } if (k) setBlock(st, 'keep', k); }
       if (cfg.specGate !== false && !st.block) { const t = archiveTarget(ws, head, st.dir); if (t) { const a = archiveIssue(t, st.dir, st.j); if (a) setBlock(st, a.noBypass ? 'archive-ok' : 'archive', a.msg, 'archive:' + a.name.toLowerCase()); } }
       // 跑 tools/commit.js（只提交本会话改过的文件，K3）：按它要提交的文件和提交信息合成 git add、git commit，下面照 git 的检查走
+      ph('git 命令');
       let tool = null;
       try { tool = commitToolRun(ws, head, st.dir, st); } catch (e) { tool = null; checkFailed('commit.js', st.j, e); }
       const g0 = tool ? tool[0] : parseGit(ws, st.dir);
