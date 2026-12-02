@@ -102,6 +102,8 @@ function explicit(text, action) {
   if (action === 'commit' && new RegExp(CLAUSE_HEAD + '(?:只|仅|就)\\s*' + PREFIX + GIT_COMMIT + '?' + op + '(?!\\s*' + NOUN + ')', 'i').test(s)) return true;
   if (action === 'reviewSkip' && new RegExp('(?:^|[，,。；;\\n])\\s*(?:这次|本次|我决定|决定)?\\s*' + op + '(?!\\s*' + NOUN + ')', 'i').test(s)) return true;
   if (action !== 'apply' && new RegExp('^(?:请)?(?:把|将)[^，,。；;！!?？\\n]{1,48}' + op + '\\s*(?:吧|一下|一次)?[\\s。！!]*$', 'i').test(s)) return true;
+  // "已经测试通过，对提案进行归档""将这个变更做归档"（#495）：对、将、把 + 提案、变更 + 进行、做 + 归档，整个分句。只放宽归档
+  if (action === 'archive' && new RegExp(CLAUSE_HEAD + PREFIX + '(?:对|将|把)\\s*[^，,。；;！!?？\\n]{0,16}?(?:提案|变更|change|需求|任务)[^，,。；;！!?？\\n]{0,8}?(?:进行|做|执行)\\s*' + op + '\\s*(?:吧|一下)?' + CLAUSE_TAIL, 'i').test(s)) return true;
   // "服务都起着吗，我要看看系统""我想看一下页面""给我打开系统用用"：要它把服务起起来给自己看（问题表第 27 条，2026-10-31）。
   // 起服务算自测，以前这类话认不出，钩子让它先问，它就一连问"要启动吗、启动哪些、确定吗"
   if (action === 'test' && (START_CN.test(s) || START_AFTER.test(s))) return true;
