@@ -79,6 +79,14 @@ function secretRoots() {
   return out;
 }
 
+/**
+ * 一段带通配符的路径变成正则。[…] 当字符组；字符组写不成正则的（#514：node -e "for(const c of ['feat-020-a','feat-021-b'])…"
+ * 里的 [ 不是通配符，'y','f' 成了倒着的范围，new RegExp 抛错，整道检查出错放行），[ ] 当普通字符再来一次
+ */
+function segRe(seg, star, one) {
+  const build = (lit) => new RegExp('^' + seg.replace(lit ? /[.+^${}()|\\[\]]/g : /[.+^${}()|\\]/g, '\\$&').replace(/\*/g, star).replace(/\?/g, one) + '$', 'i');
+  try { return build(false); } catch (e) { return build(true); }
+}
 /** 带通配符的路径（*、?、**）会不会落到这两处：按一段一段比 */
 function globHits(absPattern, target) {
   const segs = absPattern.split('/').filter(Boolean);
@@ -86,14 +94,10 @@ function globHits(absPattern, target) {
   if (segs.some((s) => s === '**')) {
     // ** 匹配任意多段：只看最后一段是不是能对上目标的最后一段，前面的段落在目标的前缀里就行
     const last = segs[segs.length - 1];
-    const re = new RegExp('^' + last.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i');
-    return re.test(want[want.length - 1]) || last === '**';
+    return last === '**' || segRe(last, '.*', '.').test(want[want.length - 1]);
   }
   if (segs.length < want.length) return false;
-  for (let i = 0; i < want.length; i++) {
-    const re = new RegExp('^' + segs[i].replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]') + '$', 'i');
-    if (!re.test(want[i])) return false;
-  }
+  for (let i = 0; i < want.length; i++) if (!segRe(segs[i], '[^/]*', '[^/]').test(want[i])) return false;
   return true;
 }
 
