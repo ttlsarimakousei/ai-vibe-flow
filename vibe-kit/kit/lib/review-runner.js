@@ -667,9 +667,14 @@ function waitRound(opts) {
     if (job.status !== 'running') { return job; }
     for (const l of job.lenses) { const s = job.state[l]; if (s.status === 'sent' && !alive(s)) failLens(job.id, l, '审查进程没了，没交结论'); }
     const now = S.readState('review-jobs')[key] || job;
+    // 后台进程正好交完、入账写回了结果（lenses 成了角度数，status 不再是 running）：照上面一样返回结果（#503：以前 now.lenses.filter is not a function）
+    if (now.id !== p.id) return { status: 'cancelled', reason: '这一轮被取消或者换掉了' };
+    if (now.status !== 'running' || !Array.isArray(now.lenses)) return now;
     const busy = now.lenses.filter((l) => now.state[l].status === 'sent').length;
     for (let i = busy; i < MAX_WORKERS && queue.length; i++) startWorker(now, queue.shift());
     const fresh = S.readState('review-jobs')[key] || now;
+    if (fresh.id !== p.id) return { status: 'cancelled', reason: '这一轮被取消或者换掉了' };
+    if (fresh.status !== 'running' || !Array.isArray(fresh.lenses)) return fresh;
     if (fresh.status === 'running' && !queue.length && !fresh.lenses.some((l) => fresh.state[l].status === 'sent')) {
       if (!leftOf(fresh).length) return finish(fresh.id);
       const lost = fresh.lenses.filter((l) => fresh.state[l].status === 'failed').map((l) => l + '：' + (fresh.state[l].why || '没交结论'));
@@ -817,11 +822,12 @@ function status(opts) {
   const key = jobKey(opts.cwd || process.cwd(), opts.change, opts.mode || 'code', opts.point, opts.base); const r = S.readState('review-jobs')[key];
   if (r && r.status === 'running' && Date.now() >= r.deadline) { S.updateState('review-jobs', (o) => { if (o[key] && o[key].id === r.id) { o[key].spentMs = Date.now() - Number(o[key].started || Date.now()); o[key].status = 'interrupted'; o[key].reason = '角度没交齐，没有完整结果'; } }); return S.readState('review-jobs')[key]; }
   // 都交了但入账没走完（钩子的预算用完了）：这里补上
-  if (r && r.status === 'running' && r.lenses && r.lenses.length && !leftOf(r).length) return finish(r.id);
-  if (r && r.status === 'running' && r.lenses) {
+  if (r && r.status === 'running' && Array.isArray(r.lenses) && r.lenses.length && !leftOf(r).length) return finish(r.id);
+  if (r && r.status === 'running' && Array.isArray(r.lenses)) {
     // 进程没了的角度记成没交，顶层按各角度汇总（#426、#428：以前角度失败了顶层还是 running，看着像还在审）
     for (const l of r.lenses) { const s = r.state[l]; if (s && s.status === 'sent' && !alive(s)) failLens(r.id, l, '审查进程没了，没交结论'); }
     const now = S.readState('review-jobs')[key] || r;
+    if (now.status !== 'running' || !Array.isArray(now.lenses)) return now;
     const left = leftOf(now);
     const busy = now.lenses.filter((l) => alive(now.state[l]));
     const lost = now.lenses.filter((l) => now.state[l].status === 'failed');
