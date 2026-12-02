@@ -19,6 +19,9 @@ const KW = new Set(('select from where and or not in is null like between exists
   + 'union all distinct case when then else end asc desc with create table alter add column drop primary key foreign references constraint unique index default if merge using matched '
   + 'returning top fetch first next rows row only nulls last interval cast over partition any some escape true false lateral natural straight_join ignore replace duplicate for nowait skip '
   + 'locked connect start prior minus except intersect collate comment truncate temporary view sequence check modify change rename to after before each trigger begin declare procedure function').split(' '));
+// 不带括号的函数、伪列（#519：WHERE … AND SYSDATE <= end_time 报成"表 X 没有列 sysdate"）：Oracle、神通、达梦、PostgreSQL、MySQL 常见的几个。
+// 当成列提醒会误报；真有同名的列漏一句提醒也没关系（拿不准的不提）
+const NILADIC = new Set(['sysdate', 'systimestamp', 'current_date', 'current_time', 'current_timestamp', 'localtime', 'localtimestamp', 'current_user', 'session_user', 'user', 'uid', 'rownum', 'rowid', 'level', 'sys_guid', 'dbtimezone', 'sessiontimezone']);
 const CMP = new Set(['=', '<>', '!=', '<', '>', '<=', '>=']);
 const CMP_KW = new Set(['like', 'in', 'is', 'between', 'not', 'regexp', 'rlike', 'ilike']);
 
@@ -278,7 +281,7 @@ function analyze(toks) {
       if (clause === 'where' && plainCol(j) && (isKw(toks[j - 1], 'where') || isKw(toks[j - 1], 'and') || isKw(toks[j - 1], 'or') || isKw(toks[j - 1], 'not') || isP(toks[j - 1], '(')) && ((toks[j + 1] && toks[j + 1].t === 'p' && CMP.has(toks[j + 1].v)) || (toks[j + 1] && toks[j + 1].t === 'kw' && CMP_KW.has(toks[j + 1].lc)))) uses.push({ table: only, col: x.lc, at: x.at });
     }
   }
-  return { refs, uses, creates, created, simple };
+  return { refs, uses: uses.filter((u) => !NILADIC.has(u.col)), creates, created, simple };
 }
 
 // ---------- 对比 ----------

@@ -75,6 +75,14 @@ const ctx = (o) => String((o && o.hookSpecificOutput && o.hookSpecificOutput.add
     H.ok('新加的 remark 不报，写错的 remak 报（最像 remark）', /第 2 行：表 t_order 没有列 remak（最像的是 remark）/.test(s) && !/没有列 remark\b/.test(s), s);
     H.ok('脚本自己建的 t_log：写错的 mesage 报，msg 不报', /第 4 行：表 t_log 没有列 mesage/.test(s) && !/没有列 msg\b/.test(s), s);
   }
+  // #519（since NEXT）：SYSDATE、ROWNUM 这类不带括号的函数、伪列不是列
+  {
+    const f = path.join(proj, '.vibe', 'tmp', 'verify1.sql');
+    H.write(f, ['SELECT id, sysdate FROM t_order WHERE SYSDATE >= pay_time AND rownum <= 10;', 'UPDATE t_order SET pay_time = SYSDATE WHERE id = 1 AND CURRENT_TIMESTAMP > create_time;', 'SELECT id FROM t_order WHERE stauts = 1;', ''].join('\n'));
+    const s = ctx(wrote(f, 'sess-tsq-519'));
+    H.ok('SYSDATE、ROWNUM、CURRENT_TIMESTAMP 不报成列', !/没有列 (sysdate|rownum|current_timestamp)/.test(s), s);
+    H.ok('同一个文件里真写错的列照样报', /没有列 stauts/.test(s), s);
+  }
 
   H.section('没有缓存、缓存太旧、不是 Mapper 的 XML：不提');
   {
