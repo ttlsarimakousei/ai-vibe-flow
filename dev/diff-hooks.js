@@ -98,6 +98,7 @@ const V202611131001 = '20261113.1001'; // 第 88、89 条和议题 #458—#467�
 const V202611181047 = '20261118.1047'; // 11-17 这批：起服务不拦、关服务要问、收工提示写明审查自测
 const V202611190611 = '20261119.0611'; // 11-18 这批：实施一律自动（说开工就开、需求审过问开始实施）、提问框到点
 const V202611210243 = '20261121.0243'; // 第 92—94 条：探索记录多角度讨论、复用和简化、到点替你定的事
+const V202612021224 = '20261202.1224'; // 全量审核修复（Read 也拦换写法读令牌）、12-02 议题（探索多角度讨论不问、状态栏写访问地址）
 const V1523 = '20261112.1523'; // 第 85—87 条：需求一次写到 tasks、写完强制审修，审过问怎么实施；/vk-auto 删了
 // config：跑这一个输入之前先改的开关（两版都改），跑完改回去
 // since 还可以写成 { from: 版本, to: 版本 }：这个毛病是 from 那一版才带进来的，to 那一版改回去了（to 不写就是这一版）——
@@ -266,11 +267,11 @@ add('Grep：对着套件目录只看文件名', 'guard-read', grepIn({ pattern: 
 add('Grep：搜项目的内容', 'guard-read', grepIn({ pattern: 'class', path: '<项目>', output_mode: 'content' }));
 // 下一版有意改的（全量审核 A3，2026-11-21）：guard-read 也管 Read，权限规则认不出的 \\?\ 前缀按真实路径拦；正常读项目文件照旧不说话
 const readOf = (rel) => (kit) => { const proj = project(kit); return { proj, j: base(proj, kit, { hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: { file_path: rel === '<令牌>' ? '\\\\?\\' + path.join(kit.kit, 'secrets.json') : path.join(proj, rel) } }) }; };
-add('Read：\\\\?\\ 前缀读令牌', 'guard-read', readOf('<令牌>'), /是套件放令牌、放模型 key 的文件，内容不能读/, NEXT);
+add('Read：\\\\?\\ 前缀读令牌', 'guard-read', readOf('<令牌>'), /是套件放令牌、放模型 key 的文件，内容不能读/, V202612021224);
 add('Read：读项目里的文件', 'guard-read', readOf('pom.xml'));
 add('命令：在套件的钩子里搜', 'guard-commit', cmd('grep -rn readConfig ~/.claude/vibe-kit/hooks'));
 // 下一版有意改的（议题 #502，2026-12-02）：探索记录的多角度讨论是钩子要它跑的，不再问用户要审查许可
-add('命令：探索记录的多角度讨论', 'guard-commit', cmd('node "$HOME/.claude/vibe-kit/tools/review.js" run --mode explore --task 订单 --project "<项目>"'), /"updatedInput"[\s\S]*"timeout": 600000/, NEXT);
+add('命令：探索记录的多角度讨论', 'guard-commit', cmd('node "$HOME/.claude/vibe-kit/tools/review.js" run --mode explore --task 订单 --project "<项目>"'), /"updatedInput"[\s\S]*"timeout": 600000/, V202612021224);
 
 // ---------- 收工 ----------
 const A = (proj) => path.join(proj, 'src/main/java/com/x/A.java');
