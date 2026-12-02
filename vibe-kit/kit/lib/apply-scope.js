@@ -263,6 +263,9 @@ function notStarted(j, target) {
   if (!st.on || st.stage !== 'plan' || st.waiting === 'scope') return '';
   if (S.artifactOf(target) || !SOURCE.test(String(target)) || NOT_SOURCE.test(String(target))) return '';
   if (startedInScope(j, target)) return '';
+  // 用户说了开工（原话、提问框）却没认下来：照实说原因和怎么办（#518：以前只说"用户还没说开工"，模型照着提示没法自己解决）
+  const why = refusal(j);
+  if (why) return '用户说了开工，但没认下来：' + why + '。认下来之前不改代码（这一条不能申请放行）。';
   return '现在在写需求这一段，用户还没说开工，不改代码（这一条不能申请放行）。这个改动该走需求就写进文档；用户说开工（或敲 /vk-go）再改。用户说不走流程了，告诉他说"退出流程"。';
 }
 module.exports = { grant, refusal, valid, settle, check, notStarted, startedInScope, userTurn, turnStartedAt, dirtyNote, NOT_USER_DIRTY, planHash, requirementHash, prepareEdit };
