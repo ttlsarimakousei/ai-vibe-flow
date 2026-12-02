@@ -614,7 +614,9 @@ function work(id, lens) {
   failLens(id, lens, why || '没拿到结论');
 }
 function startWorker(job, lens) {
-  S.updateState('review-jobs', (o) => { const cur = o[job.key]; if (cur && cur.id === job.id && cur.state[lens]) cur.state[lens] = { status: 'sent', sentAt: Date.now() }; });
+  // 上一次的调用记录留着（#508、#511：一个角度到 20 分钟上限被结束、再跑一次交了，以前重起时清掉了上一次的 1200 秒，
+  // 模型那头只算了第二次，多出来的全算成"套件这头超了"上报）
+  S.updateState('review-jobs', (o) => { const cur = o[job.key]; if (cur && cur.id === job.id && cur.state[lens]) cur.state[lens] = { status: 'sent', sentAt: Date.now(), calls: cur.state[lens].calls }; });
   try {
     const child = spawn(process.execPath, [path.join(S.KIT, 'tools', 'review.js'), 'worker', job.id, lens], { detached: true, windowsHide: true, stdio: 'ignore', cwd: job.root, env: process.env });
     child.on('error', () => { /* 下面 pid 是空的，等不到结果算没交 */ });
