@@ -550,6 +550,9 @@ function actionIssue(j) {
   // 只是起服务的命令（devserver start、spring-boot:run、npm run dev 这类）直接跑；跑测试、看页面照旧先问
   if (!review && shellTest && startCommand(cmd, name === 'PowerShell')) return '';
   const pointOf = () => { const m = cmd.match(/--change\s+["']?([^\s"']+)/); const p = cmd.match(/--point\s+([\w-]+)/); return { change: m && S.allChanges(j.cwd).find(c => c.name === m[1]), point: p ? p[1] : '' }; };
+  // 探索记录的多角度讨论（第 92 条，仓库主人 2026-11-20 选的"强制一轮"）：写第一个提案前钩子要它跑，不问用户（#502：以前问了用户、
+  // 用户选了"跑一轮多角度讨论"，答案里没有"审查"二字照样拦）
+  if (runsReview && /--mode\s+["']?explore\b/.test(cmd)) return '';
   // 需求审查强制（第 85 条，仓库主人 2026-11-12 定的）：四份写完审一次整套，两种模式都不问用户。单份文档不单独审，用户点名的除外
   if (runsReview && /--mode\s+["']?proposal/.test(cmd)) {
     const { change, point } = pointOf();

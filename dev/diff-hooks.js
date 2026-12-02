@@ -269,6 +269,8 @@ const readOf = (rel) => (kit) => { const proj = project(kit); return { proj, j: 
 add('Read：\\\\?\\ 前缀读令牌', 'guard-read', readOf('<令牌>'), /是套件放令牌、放模型 key 的文件，内容不能读/, NEXT);
 add('Read：读项目里的文件', 'guard-read', readOf('pom.xml'));
 add('命令：在套件的钩子里搜', 'guard-commit', cmd('grep -rn readConfig ~/.claude/vibe-kit/hooks'));
+// 下一版有意改的（议题 #502，2026-12-02）：探索记录的多角度讨论是钩子要它跑的，不再问用户要审查许可
+add('命令：探索记录的多角度讨论', 'guard-commit', cmd('node "$HOME/.claude/vibe-kit/tools/review.js" run --mode explore --task 订单 --project "<项目>"'), /"updatedInput"[\s\S]*"timeout": 600000/, NEXT);
 
 // ---------- 收工 ----------
 const A = (proj) => path.join(proj, 'src/main/java/com/x/A.java');
