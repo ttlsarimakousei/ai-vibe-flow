@@ -538,6 +538,10 @@ for (const c of cases) {
   // 提问框答了开工（confirmApply）也开自动：给它自己的会话，不然 sess-diff 后面的拦截都带上"全自动模式"那句
   // 开工那一条不再把 sess-diff 带进做任务那一段，这一条落到人工的收工提示上：那句提示 20261118.1047 改过（#477，问题里写明审查、自测）
   if (c.name === '收工：说了没验证') { c.expect = /本次代码已修改。用一个提问框问，一件事一个问题：要不要审查、要不要自测（问题里写明\W+审查\W+自测/; c.since = V202611181047; }
+  // 12-03 议题 #529：普通改动那一问写明只审这次改的文件；小修复的提示、压缩之后的本机事实写明不接着做那个变更
+  if (['收工：改了代码没验证', '收工：改了、验了、没提交', '收工：改了页面没看', '收工：说了没验证'].includes(c.name)) { c.expect = /本次代码已修改[\s\S]*用户说不用就直接继续[\s\S]*审查只审这次改的文件，不带 --change/; c.since = NEXT; }
+  if (c.name === '开口：说测试发现问题') { c.expect = /这像是在做完的功能上发现的问题（变更还没归档）[\s\S]*只记这一条，那个变更别的任务、没收尾的审查不接着做/; c.since = NEXT; }
+  if (c.name === '会话开始：压缩之后') { c.expect = /本机事实[\s\S]*add-export 1\/2[\s\S]*没在做这些变更[\s\S]*不授予[\s\S]*许可/; c.since = NEXT; }
   if (c.name === '1013：多变更提问绑定开工目标') { const build = c.build; c.build = (kit) => { const r = build(kit); r.j.session_id = 'sess-diff-1013'; H.inFlow(kit, 'sess-diff-1013', [], true, 'plan'); return r; }; c.expect = /开始 apply：全自动模式开着/; c.since = V202611190611; }
   if (c.name === '开口：让它停') { const build = c.build; c.build = (kit) => { const r = build(kit); r.j.session_id = 'sess-diff-halt'; H.inFlow(kit, r.j.session_id, [path.join(r.proj, 'openspec/changes/add-export')], true, 'plan'); return r; }; c.expect = /写需求这一段的规矩（照做就不会被拦）[\s\S]*四份写完强制审一次整套，不问用户[\s\S]*开始实施\W{0,6}先不实施\W{0,4}；实施一律自动/; c.since = V202611190611; }
   // 第 92 条（20261121.0243 改的）：写需求那一段的规矩里加了"大任务的第一个提案之前先跑一轮多角度讨论"
