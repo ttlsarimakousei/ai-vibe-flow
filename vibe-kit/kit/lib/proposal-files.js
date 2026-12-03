@@ -7,11 +7,10 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
 const { artifactFiles, NEW_FILE } = require('./session');
 const GUIDE = '实施必需的脚本、样例和参考材料先移到 openspec/changes/<变更名>/assets/，更新四个产物中的相对路径，并随提案提交。口令、真实数据和本机连接配置不搬；材料过大时使用团队可访问的固定版本来源。临时日志只写成“运行时输出”，不能作为实施输入。';
 function issuesIn(text, art, isAdded) {
-  const out = [];
+  const out = []; const asked = [];
   String(text || '').split(/\r?\n/).forEach((line, i) => {
     if (isAdded && !isAdded(i)) return;
     const clean = line.replace(/\\/g, '/');
@@ -33,12 +32,15 @@ function issuesIn(text, art, isAdded) {
       const real = fs.realpathSync(p);
       const inside = path.relative(fs.realpathSync(art.dir), real);
       if (inside.startsWith('..') || path.isAbsolute(inside)) { out.push('第 ' + (i + 1) + ' 行材料链接到变更目录外：' + ref + '。使用实际文件，不能用本机链接代替交付。'); continue; }
-      try {
-        execFileSync('git', ['-C', art.root, 'check-ignore', '--no-index', '-q', '--', path.relative(art.root, p)], { windowsHide: true, timeout: 2000, stdio: 'ignore' });
-        out.push('第 ' + (i + 1) + ' 行材料被 git 忽略：' + ref + '。改放可提交的位置，并随提案提交。');
-      } catch (e) { /* 未忽略或不是 git 仓库，不据此拦截 */ }
+      asked.push({ at: i + 1, ref, rel: path.relative(art.root, p).split(path.sep).join('/') });
     }
   });
+  // 被 git 忽略的：一份文档只问一次 git（以前一份材料起一条，慢电脑上几份材料就几秒，#525）。没有忽略的退出码是 1，不是 git 仓库、查不了也不据此拦
+  if (asked.length) {
+    let ignored = new Set();
+    try { ignored = new Set(require('./workspace').exec(art.root, ['check-ignore', '--no-index', '-z', '--stdin'], { input: asked.map((x) => x.rel).join('\0') + '\0', max: 5000, reserveMs: 1500 }).split('\0')); } catch (e) { ignored = new Set(); }
+    for (const x of asked) if (ignored.has(x.rel)) out.push('第 ' + x.at + ' 行材料被 git 忽略：' + x.ref + '。改放可提交的位置，并随提案提交。');
+  }
   return [...new Set(out)];
 }
 function changeIssues(art) {

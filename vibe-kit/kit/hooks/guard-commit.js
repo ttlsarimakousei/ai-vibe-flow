@@ -60,7 +60,6 @@ function onLoadCrash(e) {
 if (require.main === module) process.on('uncaughtException', onLoadCrash);
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
 const archiveExtract = require('../lib/archive-extract');
 const { readConfig, readConfigFor, flowState, setFlow, flowTouch, flowChanges, sessionChanges, userSaid, mentionsChange, sessionHome, allChanges, archivedNames, nestedRepos, blockOut, askOut, changeRoots, readState, writeState, updateState, normKey, KIT, CFG_DIR, realish, isKitPath, isKitSkillScript, expandHome, codeReviewIssue, touchChange, isDeferredTask, tailEntries, toolCalls, toolResults, hookLog, cli } = require('../lib/session');
 let tidy = null;
@@ -73,7 +72,7 @@ let report = null;
 try { report = require('../lib/report.js'); } catch (e) { /* 老版本没有 */ }
 // 拆出去的检查（2026-11-01，K 批：guard-commit 只留调度）
 const { stripComments, preprocess, OPEN, CLOSE, splitCommand, scanRedirects, words, dynamic, dynamicPath, local, headOf, repoRoot, CD, PUSHD, POPD, cdTarget, docOf, innerCommand, expandLoopVars } = require('../lib/shell-words');
-const { pushAnywhere, publishAnywhere, parseGit, messageOf, commitAll, gitIssue, tempIndexOf, newFilesIssue, consentIssue, plainPush, commitToolRun, noteCommitTools } = require('../lib/guard-git');
+const { pushAnywhere, publishAnywhere, parseGit, messageOf, commitAll, gitIssue, tempIndexOf, newFilesIssue, consentIssue, plainPush, commitToolRun, noteCommitTools, RESERVE_MS, addedIn, stagedFiles } = require('../lib/guard-git');
 const { archiveTarget, archiveIssue } = require('../lib/guard-archive');
 const { easyListing, keyFileIssue, hasReaderIn } = require('../lib/guard-kit');
 const { serverStart, serverMsg, WRITE_TO, processTarget, keepIssue, cdCompoundIssue, cdCompoundText, cdRewrite } = require('../lib/guard-process');
@@ -267,14 +266,17 @@ function analyze(cmd, ps, st, cfg, depth) {
         try {
           const root = repoRoot(g.dir) || g.dir;
           // commit.js 合成的提交：查它要提交的那几个（g.files），不看真暂存区
-          const staged = Array.isArray(g.files) ? g.files : execFileSync('git', ['-C', root, 'diff', '--cached', '--name-only', '-z'], { encoding: 'utf8', windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).split('\x00').filter(Boolean);
+          const staged = stagedFiles(g, st); const W = require('../lib/workspace');
           const check = require('../lib/proposal-files');
           const found = [];
-          for (const f of staged) {
-            const abs = path.resolve(root, f); const art = require('../lib/session').artifactOf(abs);
-            if (!art || art.kind === 'revisions' || /\/changes\/archive\//i.test(normKey(abs))) continue;
+          const docs = staged.map((f) => ({ f, abs: path.resolve(root, f) })).map((x) => Object.assign(x, { art: require('../lib/session').artifactOf(x.abs) }))
+            .filter((x) => x.art && x.art.kind !== 'revisions' && !/\/changes\/archive\//i.test(normKey(x.abs)));
+          // 暂存之后又改过的才从暂存区取（git show）；没再改过的直接读文件，不一份文档起一条 git（#525、#526）
+          let dirty = null;
+          const changedAfter = (f) => { if (dirty === null) dirty = new Set(addedIn(st, root).length ? W.status(root, { reserveMs: RESERVE_MS }).changed : W.checkedGit(root, ['diff', '--name-only', '-z', '--'].concat(docs.map((x) => ':(literal)' + x.f)), { reserveMs: RESERVE_MS }).split('\0')); return dirty.has(f); };
+          for (const { f, abs, art } of docs) {
             const added = [...st.added].some((p) => normKey(abs) === p || normKey(abs).startsWith(p + '/'));
-            const text = added ? fs.readFileSync(abs, 'utf8') : execFileSync('git', ['-C', root, 'show', ':' + f], { encoding: 'utf8', windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] });
+            const text = added || !changedAfter(f) ? fs.readFileSync(abs, 'utf8') : W.exec(root, ['show', ':' + f], { reserveMs: RESERVE_MS });
             found.push(...check.issuesIn(text, art));
           }
           const dirs = new Map();
@@ -286,7 +288,7 @@ function analyze(cmd, ps, st, cfg, depth) {
           }
           for (const a of dirs.values()) found.push(...check.changeIssues(a));
           if (found.length) setBlock(st, 'spec', '[vibe-kit] 提案材料不能交付：' + found.slice(0, 3).join('\n'));
-        } catch (e) { /* 检查出错照常放行，由收工再次核对 */ }
+        } catch (e) { if (e && e.code === 'ETIMEDOUT') checkFailed('提案材料', st.j, e); /* 检查出错照常放行，由收工再次核对 */ }
       }
       // 按提交方式判断能不能提交（consentIssue）。不能放行
       if (g.sub === 'commit' && !st.block && !commitAll(g.args)) { let c = ''; try { c = consentIssue(g, st, cfg, docs); } catch (e) { c = ''; checkFailed('提交许可', st.j, e); } if (c) setBlock(st, 'commit-ok', c); }

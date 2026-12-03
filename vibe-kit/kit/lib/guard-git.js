@@ -5,7 +5,6 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
 let tidy = null;
 try { tidy = require('./tidy.js'); } catch (e) { /* 老版本没有 */ }
 let lessons = null;
@@ -133,7 +132,7 @@ const FIRST_IMPORT = '新建的仓库第一次入仓（还没有任何提交）�
 /** 新建的仓库，还没有任何提交：这时整仓 add 带不进"原来就有的改动"，里面什么都还没提交过（议题 #2：新仓首次入仓只能整仓加） */
 function freshRepo(root) {
   if (!root || !fs.existsSync(path.join(root, '.git'))) return false;
-  try { execFileSync('git', ['--no-optional-locks', '-C', root, 'rev-parse', '--verify', '-q', 'HEAD'], { timeout: 5000, windowsHide: true, stdio: 'ignore' }); return false; } catch (e) { return !!e && e.status === 1; }
+  try { require('./workspace').checkedGit(root, ['rev-parse', '--verify', '-q', 'HEAD'], { max: 5000 }); return false; } catch (e) { return !!e && e.status === 1; }
 }
 
 function gitIssue(g, docs) {
@@ -234,10 +233,15 @@ function newFilesIssue(g, st) {
   }
   if (!mine.size) return '';
   const rel = [...mine].map((f) => path.relative(root, f).split(path.sep).join('/')).slice(0, 80);
-  let out = '';
-  try { out = execFileSync('git', ['--no-optional-locks', '-C', root, '-c', 'core.quotepath=false', 'status', '--porcelain', '-uall', '--'].concat(rel), { encoding: 'utf8', timeout: 8000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], env: env || process.env }); } catch (e) { return ''; }
+  let untracked = [];
+  try {
+    // 同一条命令里有 git add 的，前面读要提交的文件时已经跑过整个仓库的 status：直接用，不再起一条
+    const W = require('./workspace'); const want = new Set(rel.map((r) => normKey(path.join(root, r))));
+    untracked = !env && addedIn(st, root).length ? W.status(root, { reserveMs: RESERVE_MS }).untracked.filter((r) => want.has(normKey(path.join(root, r))))
+      : W.exec(root, ['--no-optional-locks', 'status', '--porcelain', '-z', '-uall', '--'].concat(rel), { max: 8000, reserveMs: RESERVE_MS, env: env || undefined }).split('\0').filter((l) => l.startsWith('?? ')).map((l) => l.slice(3));
+  } catch (e) { if (e && e.code === 'ETIMEDOUT') { try { require('./feedback').recordHookError('guard-commit（新建没加的文件）', j, e); } catch (x) { /* 记不了就算了 */ } } return ''; }
   const added = [...st.added];
-  const pending = out.split(/\r?\n/).filter((l) => l.startsWith('?? ')).map((l) => l.slice(3).replace(/^"|"$/g, ''))
+  const pending = untracked
     .filter((r) => { const k = normKey(path.join(root, r)); return !added.some((a) => k === a || k.startsWith(a.replace(/\/$/, '') + '/')); });
   if (!pending.length) return '';
   const sig = pending.slice().sort().join('|');
@@ -264,30 +268,50 @@ function onlyMetadata(g, st) {
   const added = [...st.added].filter((a) => a === rk || a.startsWith(rk + '/'));
   const kitFile = (a) => /\/\.claude\/rules\/(?:[^/]*lessons-[^/]*|learned-rules)\.md$/i.test(a) || /\/openspec\//i.test(a);
   try {
-    const staged = (Array.isArray(g.files) ? g.files : execFileSync('git', ['-C', root, 'diff', '--cached', '--name-only', '-z'], { windowsHide: true, encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).split('\x00').filter(Boolean)).map((f) => normKey(path.resolve(root, f)));
+    const staged = stagedFiles(g, st).map((f) => normKey(path.resolve(root, f)));
     const files = added.concat(staged);
     return files.length > 0 && files.every(kitFile);
   } catch (e) { return false; }
 }
 
+// 提交检查起 git 时给后面留的时间：git 到点没回来，还来得及把"读不出、先别提交"说出去，不会整道检查超时放行
+const RESERVE_MS = 1500;
+/** 同一条命令里前面 git add 过的、在这个仓库里的路径（normKey 的绝对路径） */
+function addedIn(st, root) { const rk = normKey(root); return [...st.added].filter((a) => a === rk || a.startsWith(rk + '/')); }
+/**
+ * 已经暂存的文件（相对仓库根）。几道检查都要，一次提交检查里只起一条 git（#525、#526：以前 diff --cached 重复跑两次，各写死 3 秒，还不进用时明细）。
+ * 同一条命令里有 git add 的用整个仓库的 status（后面读这次要提交的文件、新建没加的文件、算指纹都用它），没有的只跑 diff --cached（不看工作区，快）
+ */
+function stagedFiles(g, st) {
+  if (Array.isArray(g.files)) return g.files.slice();
+  const root = repoRoot(g.dir) || g.dir; const W = require('./workspace');
+  if (addedIn(st, root).length) return W.status(root, { reserveMs: RESERVE_MS }).staged.slice();
+  return W.checkedGit(root, ['diff', '--cached', '--name-only', '-z'], { reserveMs: RESERVE_MS }).split('\0').filter(Boolean);
+}
+/** git add 的一个路径（normKey，可能带通配符）管不管得到这个文件（normKey） */
+function addCovers(a, k) {
+  if (k === a || k.startsWith(a.replace(/\/$/, '') + '/')) return true;
+  // :(glob)…、:!…、:/… 这类特殊写法不拆，当成整个仓库都管得到（复审 R2：认不出就漏了提案提交的确认，按更严的一边算）
+  if (/\/:[(!^/]/.test(a)) return true;
+  if (!/[*?[]/.test(a)) return false;
+  // git 的路径写法里 * 也跨目录；方括号少见，当成一个任意字符
+  const re = a.replace(/\[[^\]]*\]/g, '?').replace(/[.+^${}()|\\[\]]/g, '\\$&').replace(/\*+/g, '.*').replace(/\?/g, '.');
+  return new RegExp('^' + re + '(?:/|$)').test(k);
+}
 /**
  * 这次提交会带上的文件（相对仓库根）：已经暂存的，加上这条命令里 git add 的路径下有改动的。
  * PreToolUse 时同一条命令里的 git add 还没执行，只看暂存区会把"git add 提案 && git commit"当成空提交（2026-10-17 审核问题 1）。
  * Git 出错、超时返回 null，调用方按更严的一边处理。
+ * 时间用这次钩子剩下的预算（#523、#524：以前每条写死 3 秒，那台电脑上一条 git status 就要 2—5 秒，git add 和 commit 串在一起必定读不出）
  */
 function commitFiles(g, st) {
   // 跑 tools/commit.js 合成的提交（commitToolRun）：要提交的就是它算好的那几个，不看真暂存区
   if (Array.isArray(g.files)) return g.files.slice();
-  const root = repoRoot(g.dir) || g.dir; const rk = normKey(root);
-  const opt = { encoding: 'utf8', windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] };
+  const root = repoRoot(g.dir) || g.dir;
   try {
-    const out = new Set(execFileSync('git', ['-C', root, 'diff', '--cached', '--name-only', '-z'], opt).split('\0').filter(Boolean));
-    const added = [...st.added].filter((a) => a === rk || a.startsWith(rk + '/')).map((a) => path.relative(root, a).split(path.sep).join('/') || '.');
-    if (added.length) {
-      // -z 的格式：两位状态、一个空格、路径；改名、复制的后面再跟一段原路径
-      const parts = execFileSync('git', ['-C', root, 'status', '--porcelain', '-z', '-uall', '--'].concat(added.slice(0, 50)), opt).split('\0');
-      for (let i = 0; i < parts.length; i++) { const e = parts[i]; if (e.length < 4) continue; out.add(e.slice(3)); if (/^[RC]/.test(e)) i++; }
-    }
+    const out = new Set(stagedFiles(g, st));
+    const added = addedIn(st, root);
+    if (added.length) for (const f of require('./workspace').status(root, { reserveMs: RESERVE_MS }).all) { const k = normKey(path.join(root, f)); if (added.some((a) => addCovers(a, k))) out.add(f); }
     return [...out];
   } catch (e) { return null; }
 }
@@ -334,7 +358,9 @@ function consentIssue(g, st, cfg, docs) {
   const fl = flowState(j);
   const files = commitFiles(g, st);
   // 读不出要提交哪些文件：后面按提交方式的判断都做不了，没有用户许可就先问（审核问题 13）
-  if (files === null) return approved ? '' : '[vibe-kit] 读不出这次要提交哪些文件（Git 超时或出错）。先交代改动，问用户是否提交。';
+  if (files === null) return approved ? '' : '[vibe-kit] 读不出这次要提交哪些文件（这台电脑上 git 没在钩子的时间里回来，或者出错）。'
+    + (addedIn(st, repoRoot(g.dir) || g.dir).length ? 'git add 和 git commit 拆成两条命令，一条一条跑（单独的 git commit 只看暂存区，快得多）。' : '隔几秒原样再跑一次。')
+    + '还读不出就先交代改动，用提问框问用户是否提交（选项写"提交"和"先不提交"）。';
   const proposalCommit = files.some(f => PROPOSAL_FILE.test(f));
   const S = require('../lib/session'); const P = require('../lib/flow-policy');
   const mode = S.commitModeOf(cfg);
@@ -368,7 +394,7 @@ function consentIssue(g, st, cfg, docs) {
   const original = new Set(current.flatMap((c) => ((baselines[normKey(c.dir)] || {}).repos || []).filter((r) => normKey(r.root) === normKey(root)).flatMap((r) => {
     const dirty = r.dirtyFiles || []; if (!dirty.length) return [];
     let committed = new Set();
-    try { committed = new Set(execFileSync('git', ['--no-optional-locks', '-C', root, 'diff', '--name-only', '-z', r.ref, 'HEAD', '--'], { encoding: 'utf8', windowsHide: true, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).split('\0').filter(Boolean)); } catch (e) { committed = new Set(); }
+    try { committed = new Set(require('./workspace').checkedGit(root, ['diff', '--name-only', '-z', r.ref, 'HEAD', '--'], { max: 5000, reserveMs: RESERVE_MS }).split('\0').filter(Boolean)); } catch (e) { committed = new Set(); }
     return dirty.filter((f) => !committed.has(f) && !require('./apply-scope').NOT_USER_DIRTY.test(f));
   })));
   if (original.size) { const mixed = files.filter((f) => original.has(f)); if (mixed.length) return '[vibe-kit] 暂存文件在开工前已有用户改动：' + mixed.join('、') + '（开工时没提交的都算）。先核对 diff 与文件段归属，不能自动全部提交；交代范围后取得用户的明确提交许可。'; }
@@ -495,4 +521,4 @@ function noteCommitTools(st) {
   for (const t of (st && st.commitTools) || []) { try { require('./edited-files').writeTicket(t.sid, t); } catch (e) { /* 记不了票：commit.js 不提交，让它改用 git */ } }
 }
 
-module.exports = { parseGit, messageOf, pushAnywhere, publishAnywhere, commitAll, gitIssue, tempIndexOf, newFilesIssue, consentIssue, plainPush, commitToolRun, noteCommitTools, TYPES, FORMAT };
+module.exports = { RESERVE_MS, addedIn, stagedFiles, parseGit, messageOf, pushAnywhere, publishAnywhere, commitAll, gitIssue, tempIndexOf, newFilesIssue, consentIssue, plainPush, commitToolRun, noteCommitTools, TYPES, FORMAT };
