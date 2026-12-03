@@ -45,6 +45,7 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 | `feedback.js` | 问题反馈的记录（`~/.claude/vibe-kit/feedback/`），拦截编号和通行证，拦得最多的规矩、放行记录、开关改动记录 |
 | `report.js` | 全自动模式的报告 |
 | `auto-decisions.js` | 到点替用户定的事（2026-11-20，问题表第 94 条）：`ask-timeout` 收掉提问框、确认框时记一件进启动目录的 `.vibe/auto-decisions.json`（属于哪个大任务、哪些变更，还是不走 OpenSpec 的）；提问框它定了什么由 `tools/decided.js` 补；`verify-gate` 收工时 `takeDue`：大任务 `phaseOf` 到 selftest 以后、变更任务勾完、不走 OpenSpec 的随时，列过记 shown，清单写 `.vibe/reports/替你定的事-<时间>.md` |
+| `plain-scope.js` | 不走 OpenSpec 的会话，没人答时不扩大范围（2026-12-03，#529）：`reviewIssue`（用户没点名的变更不审整个，`flow-policy.actionIssue` 调）、`forReview`（不带 `--change` 的审查只收会话改过的文件，`review-runner` 调）、`timeoutText` 和 `lock`（提问框到点，`ask-timeout` 调；锁记在 `state/<会话>-plain-lock.json`：这一轮的开口、已经改过的文件）、`lockedEdit`（改文件前，`pre-edit` 调）。在流程里的会话一律不管 |
 | `explore-panel.js` | 探索记录的多角度讨论（2026-11-20，第 92 条）：`review.js run --mode explore --task <大任务>`，三个角度各一个后台 `claude -p`（`review-runner.askClaude`），结果去重后追加进"还没定的"，记到 `state/big-task.json` 这个大任务的 `panel`；`guard-spec` 新建第一个提案时用 `gateIssue` 查。一轮的材料和结果在 `<项目>/.vibe/reviews/explore-<大任务>/` |
 | `lessons.js` | 经验规则：审查里反复出现的问题沉淀成 `.claude/rules/vk-lessons-*.md` |
 | `review-facts.js` | 审查材料里脚本先查好的（第 72 条）：文档点名的类、方法、表在代码里的位置，改到的方法哪里用到；一个请求放不下时分批 |
@@ -200,7 +201,8 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 
 核对和改法见 [feedback-20261109.md](feedback-20261109.md)。结构上的变化：
 
-- **git 跨钩子缓存**（`workspace.js` 的 `crossCall`）：只在钩子里（`invocation.inHook`）。`rev-parse --show-toplevel`、`config --get` 记 10 分钟（仓库的 `.git` 没了、不是仓库的目录里有了 `.git` 就作废）；`diff`、`ls-files`、`status` 这些记 20 秒，还要"代"相同。`session-out.js` 的 `cli` 入口在改文件、跑命令的工具做完（PostToolUse）、用户开口、会话开始时换一代（`state/git-epoch.json`，同一件事 3 秒内只换一次）。结果在 `state/git-cache.json`（可清，超过 256 KB 的不记）。测试默认 `VIBE_KIT_NO_GIT_CACHE=1` 关掉。
+- **git 跨钩子缓存**（`workspace.js` 的 `crossCall`）：只在钩子里（`invocation.inHook`）。`config --get` 记 10 分钟（仓库的 `.git` 没了、不是仓库的目录里有了 `.git` 就作废）；`rev-parse --show-toplevel`、`--show-object-format` 记一天（2026-12-03，#525—#528；用的时候往上找最近的 `.git`，和记下的对不上就作废）；超时的不记；`diff`、`ls-files`、`status` 这些记 20 秒，还要"代"相同。`session-out.js` 的 `cli` 入口在改文件、跑命令的工具做完（PostToolUse）、用户开口、会话开始时换一代（`state/git-epoch.json`，同一件事 3 秒内只换一次）。结果在 `state/git-cache.json`（可清，超过 256 KB 的不记）。测试默认 `VIBE_KIT_NO_GIT_CACHE=1` 关掉。
+- **钩子里起 git 的规矩**（2026-12-03）：一律走 `workspace.js`（`checkedGit` 带缓存，`exec` 不带，`status` 一条出已暂存、改过、没跟踪三样），时间从预算里出、进用时明细。还要说拦截的话的，传 `reserveMs` 留收尾时间，到点当这条 git 失败，不当预算用完。`report.js`、`lessons.js`、`session-proposal.js`、`verify-gate.js` 里还有几处直接起的，用 `invocation.timed` / `note` 补了用时。
 - **cd 改写**（`guard-process.js` 的 `cdRewrite`，`guard-commit` 的 `handle` 先调）：改写后的命令整条再过一遍 `handleOne` 的检查，拦下、要问的照原样返回，过了的把 `updatedInput` 和后面的 OpenSpec 改写、审查 timeout 合在一起。
 - **审查**：`review-scope.matchLabel` 按路径结尾认文件名；复审轮按 24 万字分批（`batchesOf(items, REQUEST_CHARS)`，每批 `lens.items`）；`status` 按角度汇总；"上一轮在跑"只看同一个审查点、进程活着；`inFlight` 也要进程活着；`run --decisions` 先 `resolve` 再 `waitRound`，任务上记 `decided` 防重跑时重复登记；`claude -p` 不带 `--model`。
 - **同名 change**：`big-task.ofChange` 给目录就只按目录认；流程状态的 `current` 旁边记 `currentDir`，`isCurrent` 先比目录。
