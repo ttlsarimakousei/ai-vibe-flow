@@ -114,7 +114,7 @@ function plainCommitAsk(j, cfg, entries, changes, lastSaid) {
 }
 /** 最近提交的毫秒时刻：当前 HEAD 的提交 reflog 用文件时间，缺少可靠 reflog 时保守按秒末。 */
 function lastCommitAt(root) {
-  const git = (args) => require('child_process').execFileSync('git', ['--no-optional-locks', '-C', root].concat(args), { encoding: 'utf8', timeout: 8000, windowsHide: true }).trim();
+  const git = (args) => require('../lib/invocation').timed('Git ' + args[0] + '（' + path.basename(root) + '，上次提交）', () => require('child_process').execFileSync('git', ['--no-optional-locks', '-C', root].concat(args), { encoding: 'utf8', timeout: 8000, windowsHide: true })).trim();
   try {
     const [head, seconds] = git(['log', '-1', '--format=%H%x00%ct']).split('\x00');
     if (!/^\d+$/.test(seconds)) return 0;
@@ -130,10 +130,13 @@ function lastCommitAt(root) {
     return time + 999;
   } catch (e) { return 0; }
 }
+/** 并行起的 git 用了多久，也进用时明细（#528） */
+function gitTimer(root, sub) { const I = require('../lib/invocation'); const t0 = Date.now(); return (err) => I.note('Git ' + sub + '（' + path.basename(root) + '，收工）', Date.now() - t0, !!(err && err.killed)); }
 /** 这些文件里，哪些在 git 看来还没提交。按仓库分组各问一次 git（不抢 IDE 的 index 锁）；被忽略的文件 git 不会列出来 */
 function gitStatus(root, rel) {
   return new Promise((resolve) => {
-    execFile('git', ['--no-optional-locks', '-C', root, '-c', 'core.quotepath=false', 'status', '--porcelain', '--'].concat(rel.slice(0, 60)), { encoding: 'utf8', timeout: 8000, windowsHide: true }, (err, stdout) => resolve(err ? null : String(stdout || '')));
+    const done = gitTimer(root, 'status');
+    execFile('git', ['--no-optional-locks', '-C', root, '-c', 'core.quotepath=false', 'status', '--porcelain', '--'].concat(rel.slice(0, 60)), { encoding: 'utf8', timeout: 8000, windowsHide: true }, (err, stdout) => { done(err); resolve(err ? null : String(stdout || '')); });
   });
 }
 async function uncommitted(files, includeNew) {
@@ -166,7 +169,8 @@ const SAID_DONE = /完成|做完|搞定|已修复|修好了|都好了|已经好�
 const saidDone = (t) => SAID_DONE.test(t || '') && !/(没|未|尚未|还没|没有)(能)?(完成|做完|搞定|修好)|not (yet )?(done|finished|completed)/i.test(t || '');
 function porcelainUntracked(root) {
   return new Promise((resolve) => {
-    execFile('git', ['--no-optional-locks', '-C', root, '-c', 'core.quotepath=false', 'status', '--porcelain', '-uall'], { encoding: 'utf8', timeout: 8000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => resolve(err ? [] : String(stdout || '').split('\n').filter((l) => l.startsWith('?? ')).map((l) => l.slice(3).trim().replace(/^"|"$/g, ''))));
+    const done = gitTimer(root, 'status');
+    execFile('git', ['--no-optional-locks', '-C', root, '-c', 'core.quotepath=false', 'status', '--porcelain', '-uall'], { encoding: 'utf8', timeout: 8000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => resolve(done(err) || err ? [] : String(stdout || '').split('\n').filter((l) => l.startsWith('?? ')).map((l) => l.slice(3).trim().replace(/^"|"$/g, ''))));
   });
 }
 /**
@@ -262,7 +266,8 @@ function lessonCommitTodo(j, cfg, turnId, changes) {
 function lsTracked(root, rels) {
   return new Promise((resolve) => {
     if (!rels.length) return resolve(new Set());
-    execFile('git', ['--no-optional-locks', '-C', root, 'ls-files', '-z', '--'].concat(rels.slice(0, 200)), { encoding: 'utf8', timeout: 8000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => resolve(err ? null : new Set(String(stdout || '').split('\0').filter(Boolean))));
+    const done = gitTimer(root, 'ls-files');
+    execFile('git', ['--no-optional-locks', '-C', root, 'ls-files', '-z', '--'].concat(rels.slice(0, 200)), { encoding: 'utf8', timeout: 8000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => resolve(done(err) || err ? null : new Set(String(stdout || '').split('\0').filter(Boolean))));
   });
 }
 async function leftoverTodo(j, entries, cfg, lastSaid, changes, start, notices) {

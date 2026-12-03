@@ -45,6 +45,6 @@ H.ok('6000 个文件：改后用时不到改前的六成（改前 ' + before.ms 
 H.section('阶段名写出是哪个仓库（预算用完的报错里报的就是最后一个阶段）');
 const names = [];
 I.run(() => W.fingerprint(p, 'code'), { budgetMs: 12000, onPhase: (name) => names.push(name) });
-H.ok('git 的阶段带仓库名', names.some((n) => /^Git ls-files（p）$/.test(n)) && names.some((n) => /^Git diff（p）$/.test(n)), names);
+H.ok('git 的阶段带仓库名', names.some((n) => /^Git ls-files（p）$/.test(n)) && names.some((n) => /^Git status（p）$/.test(n)), names);
 H.ok('核对文件指纹的阶段带仓库名', names.includes('核对文件指纹（p）'), names);
 H.done('1024 反馈：钩子预算');

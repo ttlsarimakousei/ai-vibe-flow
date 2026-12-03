@@ -172,7 +172,7 @@ function nameIndex(roots) {
   const lsFiles = (r) => {
     try {
       for (const args of [['ls-files', '-z'], ['ls-files', '-o', '--exclude-standard', '-z']]) {
-        const out = execFileSync('git', ['--no-optional-locks', '-C', r].concat(args), { encoding: 'utf8', maxBuffer: 128 * 1024 * 1024, timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+        const out = require('./invocation').timed('Git ' + args[0] + '（' + path.basename(r) + '，找文件名）', () => execFileSync('git', ['--no-optional-locks', '-C', r].concat(args), { encoding: 'utf8', maxBuffer: 128 * 1024 * 1024, timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }));
         for (const f of out.split('\0')) if (f) names.add(f.split('/').pop().toLowerCase());
       }
       return true;

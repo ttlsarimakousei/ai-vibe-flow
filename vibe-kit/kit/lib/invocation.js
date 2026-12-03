@@ -22,10 +22,12 @@ function budgetError() { const s = scope.getStore(); return s && s.deadline ? ov
 function phase(name) { const s = scope.getStore(); if (!s) return; remaining(12000); if (s.phase === name) return; s.phase = name; if (s.phases.length < 400) s.phases.push([name, Date.now() - s.started]); if (s.onPhase) s.onPhase(name, Date.now() - s.started); }
 /** 记一条子进程（git 这些）用了多久，预算用完时报最慢的几条 */
 function note(label, ms, failed) { const s = scope.getStore(); if (!s || s.calls.length >= 400) return; s.calls.push({ label: String(label), ms: Math.max(0, Number(ms) || 0), failed: !!failed }); }
+/** 跑一段起子进程的代码，用时记进明细（不走 workspace 的 git 用：以前这些不登记，"12 秒全花在分析命令"里看不出是 git 慢，#525、#526） */
+function timed(label, fn) { const t0 = Date.now(); try { const r = fn(); note(label, Date.now() - t0); return r; } catch (e) { note(label, Date.now() - t0, !!e && e.code === 'ETIMEDOUT'); throw e; } }
 function memo(key, fn) { const s = scope.getStore(); if (!s) return fn(); if (!s.values.has(key)) s.values.set(key, fn()); return s.values.get(key); }
 function object(input, key, fn) { const s = scope.getStore(); if (!s || !input || typeof input !== 'object') return fn(); let m = s.objects.get(input); if (!m) { m = new Map(); s.objects.set(input, m); } if (!m.has(key)) m.set(key, fn()); return m.get(key); }
 /** 作废这次调用里以 prefix 开头的缓存（写了状态文件、改了开关之后） */
 function forget(prefix) { const s = scope.getStore(); if (!s) return; for (const k of [...s.values.keys()]) if (String(k).startsWith(prefix)) s.values.delete(k); }
 /** 在钩子里（有预算）：命令行工具（review.js 这些）里返回 false */
 function inHook() { const s = scope.getStore(); return !!(s && s.deadline); }
-module.exports = { run, memo, object, remaining, budgetError, phase, note, forget, inHook };
+module.exports = { run, memo, object, remaining, budgetError, phase, note, timed, forget, inHook };

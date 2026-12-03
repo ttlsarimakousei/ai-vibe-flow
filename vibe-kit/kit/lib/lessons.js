@@ -102,7 +102,7 @@ function isLessonFile(p) {
 
 // ---------- 找项目 ----------
 function git(root, args, opts) {
-  return execFileSync('git', ['--no-optional-locks', '-C', root].concat(args), Object.assign({ encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 8000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }, opts || {}));
+  return require('./invocation').timed('Git ' + args[0] + '（' + path.basename(root) + '，经验规则）', () => execFileSync('git', ['--no-optional-locks', '-C', root].concat(args), Object.assign({ encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 8000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }, opts || {})));
 }
 /** 这个文件属于哪个仓库：往上最近的带 .git 的目录；不在任何仓库里的，往上最近的有项目说明的目录；都没有返回 '' */
 function repoRootOf(file, cwd) {

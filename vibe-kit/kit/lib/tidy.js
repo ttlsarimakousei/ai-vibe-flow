@@ -21,7 +21,6 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
 const { normKey, CFG_DIR, updateState } = require('./session');
 
 // 后面三项是 0930 加的：查库的连接配置、探测缓存、表结构缓存（以前的名字带 urai-）；查 redis 的连接配置；后台自动探索的记录和锁
@@ -166,7 +165,7 @@ function projectRootOf(file, cwd) {
 /** 这个目录下 git 里有没有跟踪着的文件（有 = 项目原来就有的目录）。查不了 git 的（不是仓库）：目录已经存在就算有 */
 function hasTracked(root, dir) {
   try {
-    const out = execFileSync('git', ['--no-optional-locks', '-C', root, 'ls-files', '--', path.relative(root, dir).split(path.sep).join('/') + '/'], { encoding: 'utf8', timeout: 5000, windowsHide: true, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+    const out = require('./workspace').exec(root, ['--no-optional-locks', 'ls-files', '--', path.relative(root, dir).split(path.sep).join('/') + '/'], { max: 5000, reserveMs: 1500, maxBuffer: 64 * 1024 * 1024 });
     return !!out.trim();
   } catch (e) { return fs.existsSync(dir); }
 }
@@ -218,12 +217,12 @@ function processPath(file, cwd, asDir) {
 /** 这个文件 git 里已经跟踪着（项目原来就有的，#438：index-old.jsp 是在用的登录页，旁边有 index.jsp 就被当成备份）。查不了算没有 */
 function isTracked(file) {
   const abs = path.resolve(String(file || ''));
-  try { execFileSync('git', ['--no-optional-locks', '-C', path.dirname(abs), 'ls-files', '--error-unmatch', '--', path.basename(abs)], { timeout: 5000, windowsHide: true, stdio: 'ignore' }); return true; } catch (e) { return false; }
+  try { require('./workspace').exec(path.dirname(abs), ['--no-optional-locks', 'ls-files', '--error-unmatch', '--', path.basename(abs)], { max: 5000, reserveMs: 1500 }); return true; } catch (e) { return false; }
 }
 /** 目录里还没进 git（也没被忽略）的过程文件：git add 这个目录会把它们一起带上。返回要显示的路径（最多 8 个） */
 function untrackedProcessIn(dir, cwd) {
   let out = '';
-  try { out = execFileSync('git', ['--no-optional-locks', '-C', dir, '-c', 'core.quotepath=false', 'ls-files', '--others', '--exclude-standard', '-z', '--', '.'], { encoding: 'utf8', timeout: 8000, windowsHide: true, maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { return []; }
+  try { out = require('./workspace').exec(dir, ['--no-optional-locks', '-c', 'core.quotepath=false', 'ls-files', '--others', '--exclude-standard', '-z', '--', '.'], { max: 8000, reserveMs: 1500, maxBuffer: 32 * 1024 * 1024 }); } catch (e) { return []; }
   const found = [];
   const cache = new Map();
   for (const rel of out.split('\0').filter(Boolean)) {

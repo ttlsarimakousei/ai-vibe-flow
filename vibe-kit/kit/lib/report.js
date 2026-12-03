@@ -64,7 +64,7 @@ function note(j, item) {
 const stateOf = (j) => { const st = readState(keyOf(j)); return { round: st.round || 0, cwd: st.cwd || '', revs: st.revs && typeof st.revs === 'object' ? st.revs : null, items: Array.isArray(st.items) ? st.items : [], delivered: st.delivered || 0, deliveredCount: st.deliveredCount || 0, times: st.times || 0, file: st.file || '', finalAt: st.finalAt || 0 }; };
 
 function git(root, args) {
-  try { return execFileSync('git', ['--no-optional-locks', '-C', root, '-c', 'core.quotepath=false'].concat(args), { encoding: 'utf8', timeout: 8000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { return ''; }
+  try { return require('./invocation').timed('Git ' + args[0] + '（' + path.basename(root) + '，报告）', () => execFileSync('git', ['--no-optional-locks', '-C', root, '-c', 'core.quotepath=false'].concat(args), { encoding: 'utf8', timeout: 8000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })); } catch (e) { return ''; }
 }
 function reposOf(cwd) {
   const out = [];
