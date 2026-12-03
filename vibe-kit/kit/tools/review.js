@@ -12,7 +12,7 @@ const HELP = [
   'run：审一轮（prepare 是它的别名）。脚本备好材料，后台调 claude -p，等结果，结论在输出里。Bash 的 timeout 写 600000。最多等 9 分钟，返回 running 就再跑一次一样的命令接着等，不会重开',
   '  OpenSpec 变更的需求文档：run --change <变更名> --mode proposal --point tasks --project <项目>（四份写完审一次整套；用户点名审单份的，--point 写 proposal、specs 或 design）',
   '  OpenSpec 变更的代码：    run --change <变更名> --mode code --point change --project <项目> [--base <改之前的提交>]（任务全部做完审一次整个 change；用户点名审某一组的，--point 写 group-1 这样的组号）',
-  '  不走 OpenSpec 的改动：   run --mode code --project <项目> --base <改之前的提交>（不带 --change；--change 只认 openspec/changes 下已有的变更）',
+  '  不走 OpenSpec 的改动：   run --mode code --project <项目> --base <改之前的提交>（不带 --change；--change 只认 openspec/changes 下已有的变更。只收这个会话用编辑工具改过的文件，--all 按这个仓库的全部改动审）',
   '  探索记录的多角度讨论：   run --mode explore --task <大任务名> --project <项目>（"还没定的"清空后、写第一个提案前跑一轮；要问用户的问题写进"还没定的"）',
   '  壳子里几个仓库：         --base 写几次，每个仓库一个：--base <仓库相对路径>=<提交>，例 --base gwjh=11325fd --base .=32171c4',
   '                           只写一个不带等号的 --base：只用在认得这个提交的仓库上，其余仓库用开工时登记的基线',

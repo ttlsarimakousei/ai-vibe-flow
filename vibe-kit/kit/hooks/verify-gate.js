@@ -919,7 +919,9 @@ async function handle(j) {
   }
 
   const policy = require('../lib/flow-policy');
-  const touchedDirs = calls.filter(isEdit).map(fileOf).map(f => artifactOf(f)).filter(Boolean).map(a => a.dir);
+  // 不在流程里的会话只往 revisions.md 记了一条（套件自己让小修复这么记）：不算在做那个变更，按"本次改动"问（#529）
+  const inFlow = flowState(j).on === true;
+  const touchedDirs = calls.filter(isEdit).map(fileOf).map(f => artifactOf(f)).filter((a) => a && (inFlow || a.kind !== 'revisions')).map(a => a.dir);
   // 人工模式：改了代码、最后一次修改之后还没跑过快检，问审查、自测时一起问要不要跑快检；不强制，也不做开关（用户 2026-10-16 定的）。
   // 只在真要发提示时才算（查证据要读 git），项目说明写了"快检：不适用"的文件不算
   const quickPending = () => {

@@ -7,6 +7,7 @@
  *   4. guard-spec：OpenSpec 产物的门槛
  *   5. 流程里没开工不改源码、探索记录和计划表只在用户开口那一轮改
  *   6. 用户这一轮只让起服务、没让改代码：改代码前拦一次，先问（#463）
+ *   6.5 普通任务的审查、"改不改"那一问没人答：只让改已经改过的文件（#529，lib/plain-scope.js）
  *   7. 写进代码的文字里不带套件专属的字眼（审查编号、第几轮审查、套件的名字；问题表第 82 条）
  * 以前第一道是 guard-kit（不许改套件），2026-11-04 去掉了（仓库主人定的：套件可以改）。
  * 都放行之后，要往 .vibe/ 里写东西的，确保 .vibe/ 已经在那个仓库的 .gitignore 里（写入被拦时不改 .gitignore）。
@@ -84,6 +85,16 @@ const startOnlyCheck = { handle(j) {
   Object.defineProperty(out, 'noBypass', { value: true });
   return out;
 } };
+// 不走 OpenSpec 的会话，审查、"改不改"那一问到点没人答以后：只让改已经改过的文件（#529，仓库主人 2026-12-03 定的）。不给拦截编号：申请放行的确认框没人点，到点也会按允许收掉
+const plainScopeCheck = { handle(j) {
+  let f = String((j.tool_input || {}).file_path || '');
+  if (f && !path.isAbsolute(f) && j.cwd) f = path.resolve(j.cwd, f);
+  const no = f ? require('../lib/plain-scope').lockedEdit(j, f) : '';
+  if (!no) return null;
+  const out = require('../lib/session').blockOut('PreToolUse', '[vibe-kit 范围] ' + no);
+  Object.defineProperty(out, 'noBypass', { value: true });
+  return out;
+} };
 /** 这个文件在套件自己的源码仓库里（往上有 vibe-kit/kit/hooks/pre-edit.js）：维护套件的人写套件的名字是正常的 */
 function kitSource(f) {
   let d = path.dirname(path.resolve(f));
@@ -123,9 +134,9 @@ const wordsCheck = { handle(j) {
   }
   return null;
 } };
-const checks = [require('./guard-vibe.js'), require('./guard-output.js'), require('./guard-encoding.js'), require('./guard-spec.js'), startedCheck, exploreCheck, startOnlyCheck, wordsCheck];
+const checks = [require('./guard-vibe.js'), require('./guard-output.js'), require('./guard-encoding.js'), require('./guard-spec.js'), startedCheck, exploreCheck, startOnlyCheck, plainScopeCheck, wordsCheck];
 // 和上面一一对应：拦下时记的是哪道检查（兜底放行按这个名字认）
-const NAMES = ['guard-vibe', 'guard-output', 'guard-encoding', 'guard-spec', 'guard-started', 'guard-explore', 'guard-start-only', 'guard-words'];
+const NAMES = ['guard-vibe', 'guard-output', 'guard-encoding', 'guard-spec', 'guard-started', 'guard-explore', 'guard-start-only', 'guard-plain-scope', 'guard-words'];
 let outputs = null;
 try { outputs = require('../lib/outputs.js'); } catch (e) { /* 老版本没有 */ }
 let feedback = null;

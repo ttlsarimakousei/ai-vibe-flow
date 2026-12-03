@@ -152,8 +152,9 @@ function materials(opts, change) {
     // 只收这个 change 的文件（第 77 条、#456，flow-policy.js 的 changeScope）：别的会话、别的变更在同一个仓库里没提交的改动不审。
     // 用户点名审某一组的按那一组点名的文件走（下面的 selected）；--all 不筛
     const policy = require('./flow-policy');
-    const scope = change && !opts.all && (!opts.point || opts.point === 'change' || policy.isCross(opts.point)) ? policy.changeScope(change.dir) : null;
+    const scope = !change ? (opts.mine ? { known: true, has: (abs) => opts.mine.has(S.normKey(abs)) } : null) : !opts.all && (!opts.point || opts.point === 'change' || policy.isCross(opts.point)) ? policy.changeScope(change.dir) : null;
     let othersAll = 0;
+    if (!change && !opts.all && !opts.mine) excluded.push({ root: roots[0], wide: true, reason: '认不出是哪个会话，或者这个会话没用编辑工具改过代码：没法只审这次改的，按这个仓库的全部改动审' });
     for (const root of roots) {
       const pair = pairs.find((x) => S.normKey(x.root) === S.normKey(root));
       const own = pair ? pair.ref : bare.find((b) => isCommit(root, b));
@@ -195,11 +196,12 @@ function materials(opts, change) {
         add(label, text, root, f, undefined, current.missing ? '' : current.text, current.missing ? '已删除' : oldDirty && (oldDirty.dirtyFiles || []).includes(file) ? '开工前已有改动，不能全部认作本次改动' : '');
       }
       if (inherited) excluded.push({ root, dirty: inherited, reason: '开工前就有改动、开工后没动过的文件，不算这个 change 的改动' });
-      if (others.length) { othersAll += others.length; excluded.push({ root, others: others.length, files: others.slice(0, 20), reason: '不是这个 change 改的（它的任务、设计里没点名，做它的会话也没用编辑工具改过），不审。确实是这个 change 的：在 tasks.md 里点名，或者加 --all 按这个仓库的全部改动审' }); }
+      if (others.length) { othersAll += others.length; excluded.push({ root, others: others.length, files: others.slice(0, 20), reason: !change ? '这个会话没用编辑工具改过，不审。是这次改的（用 Bash、IDE 改的）：加 --all 按这个仓库的全部改动审' : '不是这个 change 改的（它的任务、设计里没点名，做它的会话也没用编辑工具改过），不审。确实是这个 change 的：在 tasks.md 里点名，或者加 --all 按这个仓库的全部改动审' }); }
     }
     // 不带等号的 --base 一个仓库都不认得：是写错了，不当成缺基线
     for (const b of bare) if (!used.has(b)) throw new Error('审查基线 ' + b + ' 不是本地提交（这几个仓库里都没有）；几个仓库各写各的：' + hint);
     // 改过的文件都不算这个 change 的：说清楚，不报成"没有代码改动"
+    if (!change && !skipped.length && !items.length && othersAll) throw new Error('基线之后改过的 ' + othersAll + ' 个文件都不是这个会话用编辑工具改的：' + excluded.flatMap((x) => x.files || []).slice(0, 8).join('、') + '。--base 写这次改之前的提交；是用 Bash、IDE 改的，加 --all 按这个仓库的全部改动审');
     if (change && !skipped.length && !items.length && !opts.docsOnly && othersAll) throw new Error('开工基线之后改过的 ' + othersAll + ' 个文件都不算这个 change 的（任务、设计里没点名，做它的会话也没用编辑工具改过）：' + excluded.flatMap((x) => x.files || []).slice(0, 8).join('、') + '。里面有这个 change 的：在 tasks.md 里点名再审，或者加 --all 按这个仓库的全部改动审；这个 change 本来就不改代码的，加 --docs-only');
     // 一个代码文件都没有：以前照样审，只审了需求文档也不说（第 71 条内网报告看到的：基线记晚了，改动在基线之前）
     if (change && !skipped.length && !items.length && !opts.docsOnly) throw new Error('没有代码改动可审：开工基线之后 ' + roots.map((r) => path.basename(r)).join('、') + ' 里没有改过的代码文件（openspec、.vibe 不算）。代码在开工基线之前就改了或提交了的，用 --base 指定改之前的提交：' + hint + '；这个 change 本来就不改代码的，加 --docs-only 再跑一次');
@@ -348,8 +350,9 @@ function nextText(result) {
   if (result.status === 'partial') return '有材料没审到，不算审完：看 skipped 里的原因，处理完再跑一次 review.js run。';
   const others = (result.excluded || []).flatMap((x) => x.files || []); const otherN = (result.excluded || []).reduce((n, x) => n + (Number(x.others) || 0), 0);
   // 复审 R2：没算这个 change 的文件不能只躺在 excluded 里，说出来让它认一遍
-  const skippedNote = otherN ? '另有 ' + otherN + ' 个改过的文件不算这个 change 的，没审（' + others.slice(0, 5).join('、') + (otherN > 5 ? ' 等' : '') + '）：里面有这个 change 的（用 Bash、IDE、格式化工具改的），在 tasks.md 里点名再审，或者加 --all。' : '';
-  return nextBody(result) + skippedNote;
+  const skippedNote = otherN && !result.change ? '另有 ' + otherN + ' 个改过的文件不是这个会话改的，没审（' + others.slice(0, 5).join('、') + (otherN > 5 ? ' 等' : '') + '）：用户要一起审的加 --all。' : otherN ? '另有 ' + otherN + ' 个改过的文件不算这个 change 的，没审（' + others.slice(0, 5).join('、') + (otherN > 5 ? ' 等' : '') + '）：里面有这个 change 的（用 Bash、IDE、格式化工具改的），在 tasks.md 里点名再审，或者加 --all。' : '';
+  const wideNote = (result.excluded || []).some((x) => x && x.wide) ? '这次没法按会话筛，审的是这个仓库基线以来的全部改动：不是这次改的文件里的问题不动，列给用户。' : '';
+  return nextBody(result) + skippedNote + wideNote;
 }
 function nextBody(result) {
   if (result.noChange) return '文件和上一轮审过的一样，这次不用审' + (result.blocking ? '；上一轮的 ' + result.blocking + ' 条 P1、P2 还没处理' : '') + '。用户要整份再审一遍，加 --full。';
@@ -452,9 +455,11 @@ function prepare(opts) {
       }
     } catch (e) { /* 认不出是哪个会话：只按点了名的和记过的算 */ }
   }
+  // 不带 --change 的审查只收这个会话改过的文件（#529）：同一个仓库里别的变更、别的会话的改动不审；--all 全收
+  if (!change && opts.mode === 'code' && !opts.all) opts.mine = require('./plain-scope').forReview(opts.cwd);
   const pointHash = opts.point ? policy.fingerprint(change.dir, opts.point) : '';
   const before = W.fingerprint(opts.cwd, opts.mode === 'code' ? 'code' : 'all');
-  const input = pointHash || before.hash;
+  const input = pointHash || (opts.mine ? W.hash(before.hash + '|' + [...opts.mine].sort().join('|')) : before.hash);
   const old = S.readState('review-jobs')[key];
   // 提示文件不全的（升级前子代理那一轮）不接着用
   const promptsThere = (j) => j.lenses.every((l) => j.state[l].status === 'submitted' || fs.existsSync(path.join(j.dir, safeName(l) + '.prompt.md')));
@@ -762,7 +767,7 @@ function finish(id) {
   // 需求和探索记录里没有的（scope: out）不算问题：不挡通过、不触发复审，人工核验时列给用户（第 43 条）
   const outside = issues.filter((x) => /^out$/i.test(String(x.scope || '')));
   issues = issues.filter((x) => !/^out$/i.test(String(x.scope || '')));
-  const result = { id, mode: job.mode, status: 'failed', issues, covered: [], skipped: plan.skipped || [], uncovered: plan.uncovered || [], excluded: plan.excluded, contextOnly: plan.contextOnly, materialInputs: plan.materialInputs, scope: job.scoped ? 'changes' : 'full', round: job.round, lenses: job.lenses.length || 1, expectSeconds: job.expectMs / 1000, summary: groups.map((g) => g.summary).filter(Boolean).join('\n') };
+  const result = { id, mode: job.mode, change: job.change || '', status: 'failed', issues, covered: [], skipped: plan.skipped || [], uncovered: plan.uncovered || [], excluded: plan.excluded, contextOnly: plan.contextOnly, materialInputs: plan.materialInputs, scope: job.scoped ? 'changes' : 'full', round: job.round, lenses: job.lenses.length || 1, expectSeconds: job.expectMs / 1000, summary: groups.map((g) => g.summary).filter(Boolean).join('\n') };
   if (need.length) result.need = need;
   const tokens = job.lenses.reduce((o, l) => ({ out: o.out + (Number(job.state[l].out) || 0), input: o.input + (Number(job.state[l].input) || 0) }), { out: 0, input: 0 });
   if (tokens.out || tokens.input) result.tokens = tokens;

@@ -6,6 +6,7 @@
  *   apply  需求审过问"开始实施 / 先不实施"的那一问：到点开工了，或者对不上开工的条件、停下等用户
  *   allow  权限确认框到点替他点了允许
  *   deny   权限确认框到点没放行，留给他（推送、发布、查库和 redis、关服务、还原不了的删）
+ *   edit   普通任务的提问框到点以后，模型要改这次没改过的文件，没让改，留给他（#529，lib/plain-scope.js）
  * 什么时候列给用户（仓库主人选的"大任务全部做完时"，中间停下不列）：
  *   属于大任务的：plan.md 表里的变更任务都做完了（big-task.phaseOf 到了 selftest、verify、archive、done）
  *   不在哪个大任务里的变更：记的时候在做的变更，任务都勾完了、或者归档了（目录不在了）
@@ -21,7 +22,7 @@ const path = require('path');
 const FILE = 'auto-decisions.json';
 const MAX_ITEMS = 500;
 const DONE_PHASES = ['selftest', 'verify', 'archive', 'done'];
-const KIND_NAME = { ask: '提问框', apply: '开工那一问', allow: '确认框', deny: '确认框' };
+const KIND_NAME = { ask: '提问框', apply: '开工那一问', allow: '确认框', deny: '确认框', edit: '改文件' };
 const pad = (n) => String(n).padStart(2, '0');
 const stamp = (t) => { const d = new Date(t || Date.now()); return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 const fileStamp = (t) => { const d = new Date(t || Date.now()); return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()); };

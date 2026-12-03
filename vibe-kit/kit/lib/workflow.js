@@ -23,7 +23,12 @@ function facts(root, j) {
   root = path.resolve(root); const changes = S.allChanges(root).map((c) => { const tasks = T.tasks(c.dir); return { name: c.name, done: tasks.filter((t) => t.done).length, total: tasks.length, next: T.automatedLeft(c.dir).slice(0, 1).map((t) => t.text), review: reviewStatus(c.dir), userPending: tasks.some((t) => t.kind === 'user' && !t.done) }; });
   return { root, branch: W.git(root, ['branch', '--show-current']).trim(), dirty: W.git(root, ['status', '--porcelain']).split('\n').filter(Boolean).length, changes, services: services(root), evidence: require('./evidence').current(root).map((e) => ({ kind: e.kind, command: e.command, at: e.at })), flow: j ? S.flowView(j) : null };
 }
-function brief(root, j) { const f = facts(root, j); return '[本机事实] 分支 ' + (f.branch || '无 Git') + '，未提交文件 ' + f.dirty + '；' + (f.changes.length ? f.changes.map((c) => c.name + ' ' + c.done + '/' + c.total + '，审查 ' + c.review + (c.userPending ? '，等用户验收' : '')).join('；') : '没有活动变更') + '。当前有效验证 ' + f.evidence.length + ' 项。历史交接不授予 apply、提交、归档或 push 许可。'; }
+function brief(root, j) {
+  const f = facts(root, j);
+  // 不在流程里的会话（压缩、恢复之后）：下面列的变更不是它在做的。#529 里模型看到"审查 open"就去审了整个变更
+  const other = j && j.session_id && j.session_id !== 'unknown' && f.changes.length && !S.flowState(j).on ? '（这个会话不在 OpenSpec 流程里，没在做这些变更：用户没点名，不接着做、不审、不改）' : '';
+  return '[本机事实] 分支 ' + (f.branch || '无 Git') + '，未提交文件 ' + f.dirty + '；' + (f.changes.length ? f.changes.map((c) => c.name + ' ' + c.done + '/' + c.total + '，审查 ' + c.review + (c.userPending ? '，等用户验收' : '')).join('；') + other : '没有活动变更') + '。当前有效验证 ' + f.evidence.length + ' 项。历史交接不授予 apply、提交、归档或 push 许可。';
+}
 // 任务清单只写实现任务，不写"验："（用户 2026-10-17 定的）；测试和验收写在 design.md 的"验收用例"一节
 function taskTemplate() { return '## 1. 实现\n- [ ] 1.1 实现已确认需求：<代码文件>。\n\n## 2. 交付\n- [ ] 2.1 交付需求明确要求的材料：<文件路径>。\n'; }
 function decisionIssues(dir) {

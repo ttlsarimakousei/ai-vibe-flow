@@ -214,6 +214,12 @@ function userDeclined(entries, topic) {
   return last;
 }
 
+/** 整份记录里用户每一次说了要审查的开口，按先后：{ text 用户自己的话或选的答案, target 提问框里问的和答的 }（#529：认用户点没点名要审某个变更） */
+function reviewVoices(entries) {
+  const list = Array.isArray(entries) ? entries : []; const out = [];
+  for (let i = 0; i < list.length; i++) { const v = voiceAt(list, i); if (!v) continue; const d = voiceSays(v, 'review', SAID.review); if (d.say === 'yes') out.push({ text: String(d.text || ''), target: String(d.target || '') }); }
+  return out;
+}
 /** 用户选择本次不提交后，同一份改动可正常收工；后来新增改动再按现有规则确认。 */
 function commitDeclined(j, entries) {
   const v = lastUserVoice(entries); if (!v || !j.session_id) return false;
@@ -395,4 +401,4 @@ function atHome(j) {
   return normKey(home) === normKey(cur) ? j : Object.assign({}, j, { cwd: home, realCwd: cur });
 }
 
-module.exports = { ANSWERED, lastUserVoice, turnVoices, voiceKey, userSaid, userDeclined, commitDeclined, canWriteHandover, saidBefore, confirmApply, entryVoice, entryPick, enterByVoice, sessionHome, noteSessionHome, atHome };
+module.exports = { ANSWERED, reviewVoices, lastUserVoice, turnVoices, voiceKey, userSaid, userDeclined, commitDeclined, canWriteHandover, saidBefore, confirmApply, entryVoice, entryPick, enterByVoice, sessionHome, noteSessionHome, atHome };

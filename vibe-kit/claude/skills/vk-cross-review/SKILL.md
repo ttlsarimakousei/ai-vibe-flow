@@ -20,7 +20,7 @@ node "$HOME/.claude/vibe-kit/tools/review.js" run --mode code --project <项目>
 1. Bash 的 timeout 写 600000，不用放后台。最多等 9 分钟，输出 `running` 就再跑一次一样的命令接着等，不会重开。这期间不要改文件：改了这一轮就作废。
 2. 照结果里的 `next` 做。`need` 是审查者想看、材料里没有的：能一两步查清的自己用 Grep、Read 查，查出问题按问题处理；查不清的写进交代，不用为它再审一轮。
 
---change 只认 openspec/changes 下已有的变更。不走 OpenSpec 的改动（小修复、改配置）用第三行，不带 --change，--base 写改之前的提交。壳子里几个仓库一起改的，--base 每个仓库写一个：`--base gwjh=11325fd --base .=32171c4`（等号前是相对 --project 的仓库路径）；只写一个不带等号的，只用在认得这个提交的仓库上。`review.js --help` 列着全部写法。代码审查要有开工前基线：apply 的真实用户许可会登记；缺基线用 git log 核对并明确 --base，不凭当前 HEAD 猜。
+--change 只认 openspec/changes 下已有的变更。不走 OpenSpec 的改动（小修复、改配置）用第三行，不带 --change，--base 写改之前的提交：只审这个会话改过的文件，用户没点名的变更不审整个（在 revisions.md 里记了一条也不算在做它）。问"改不改"时，问题里写明在哪个文件、是不是这次改的。壳子里几个仓库一起改的，--base 每个仓库写一个：`--base gwjh=11325fd --base .=32171c4`（等号前是相对 --project 的仓库路径）；只写一个不带等号的，只用在认得这个提交的仓库上。`review.js --help` 列着全部写法。代码审查要有开工前基线：apply 的真实用户许可会登记；缺基线用 git log 核对并明确 --base，不凭当前 HEAD 猜。
 
 需求文档用 tasks，代码用 change。用户点名只审一份文档、一组任务的，才用 proposal、specs、design 或 group-1、group-2；那一份要写好、那一组要做完，不算必审的点。status、cancel、resolve 使用相同 --point。
 

@@ -457,6 +457,10 @@ function reviewPush(j, dir, point, repeat) {
     // 还没开始审的：自动模式的代码审查同一份输入最多催 3 次（第 88 条：以前只说一次，中间被用户插了句话、它答完就收工，审查没人再催，自动一直开着）
     : repeat ? upTo(j, key(dir, point) + '|pending', sig, 3, instruction(dir, point)) : once(j, key(dir, point), sig, instruction(dir, point));
 }
+/** 普通改动那一问里说清审多大：只审这个会话改过的文件，命令直接给（#529：以前没给，模型带着 --change 审了整个没归档的变更） */
+function plainReviewNote(j) {
+  try { const P = require('./plain-scope'); return '审查只审这次改的文件，不带 --change：' + P.cmdText(P.sessionFiles(j)) + '。审出来的问题问"改不改"时，问题里写明在哪个文件、是不是这次改的。'; } catch (e) { return ''; }
+}
 /** lastEditAt：这一轮最后一次改代码、页面的时间（收工检查算），用户说不用审、不用测之后又改了才再问 */
 function stop(j, touched, codeChanged, turn, quickPending, lastEditAt) {
   const quick = () => typeof quickPending === 'function' && quickPending() ? QUICK_ASK : '';
@@ -465,7 +469,8 @@ function stop(j, touched, codeChanged, turn, quickPending, lastEditAt) {
   const noReview = cfg.autoMode ? null : S.userDeclined(entriesOf(j), 'review');
   const noTest = cfg.autoMode ? null : S.userDeclined(entriesOf(j), 'test');
   // 按 normKey 去重：touched 是原样的路径、flowChanges 是小写正斜杠的，同一个 change 以前会算两遍（第 79 条的"最多催 3 次"一轮就数了两次）
-  const seen = new Set(); const dirs = [...touched, ...S.flowChanges(j)].filter((d) => { const k = S.normKey(d); if (seen.has(k) || !fs.existsSync(d)) return false; seen.add(k); return true; });
+  // 不在流程里的（退出了流程、变更归档了）不带以前在流程里做过的变更：这一轮做的是别的事（#529）
+  const seen = new Set(); const dirs = [...touched, ...(S.flowState(j).on === false ? [] : S.flowChanges(j))].filter((d) => { const k = S.normKey(d); if (seen.has(k) || !fs.existsSync(d)) return false; seen.add(k); return true; });
   for (const dir of dirs) {
     // 每个 change 按自己走到哪算（回改前面的 change、接下一个时，几个 change 不在同一段）：开过工、正在做的算代码，别的算需求
     const mode = S.changeStarted(dir) || applyingNow(j, dir) ? 'code' : 'proposal';
@@ -523,7 +528,7 @@ function stop(j, touched, codeChanged, turn, quickPending, lastEditAt) {
     const askTest = !sess.test && !stillDeclined(noTest, lastEditAt);
     if (askReview || askTest) {
       const what = askReview && askTest ? '审查、要不要自测' : askReview ? '审查' : '自测';
-      const msg = askOnce(j, 'plain-test', W.fingerprint(j.cwd, 'code').hash, turn, () => { const q = quick(); return '本次代码已修改' + (q ? '，最后一次修改之后还没跑过快检' : '') + '。用一个提问框问，一件事一个问题：要不要' + q + what + '（问题里写明"审查""自测"，例："要不要自测（在页面上量按钮位置）？"）；用户说不用就直接继续，这个会话里不再问这一样，不记待办、不反复提醒。'; }); if (msg) out.push(msg);
+      const msg = askOnce(j, 'plain-test', W.fingerprint(j.cwd, 'code').hash, turn, () => { const q = quick(); return '本次代码已修改' + (q ? '，最后一次修改之后还没跑过快检' : '') + '。用一个提问框问，一件事一个问题：要不要' + q + what + '（问题里写明"审查""自测"，例："要不要自测（在页面上量按钮位置）？"）；用户说不用就直接继续，这个会话里不再问这一样，不记待办、不反复提醒。' + (askReview ? plainReviewNote(j) : ''); }); if (msg) out.push(msg);
     }
   }
   return out;
@@ -568,6 +573,11 @@ function actionIssue(j) {
   // 探索记录的多角度讨论（第 92 条，仓库主人 2026-11-20 选的"强制一轮"）：写第一个提案前钩子要它跑，不问用户（#502：以前问了用户、
   // 用户选了"跑一轮多角度讨论"，答案里没有"审查"二字照样拦）
   if (runsReview && /--mode\s+["']?explore\b/.test(cmd)) return '';
+  // 不走 OpenSpec 的会话：用户没点名要审的变更不审，只审这次改的文件（#529，lib/plain-scope.js）
+  if (runsReview) {
+    let no = ''; try { no = require('./plain-scope').reviewIssue(j, cmd, !explicit(j, 'review') && askTimedOut(j, 'review')); } catch (e) { if (e && e.code === 'VIBE_HOOK_BUDGET') throw e; try { require('./feedback').recordHookError('guard-commit 审查范围', j, e); } catch (x) { /* 记不了也放行 */ } }
+    if (no) return no;
+  }
   // 需求审查强制（第 85 条，仓库主人 2026-11-12 定的）：四份写完审一次整套，两种模式都不问用户。单份文档不单独审，用户点名的除外
   if (runsReview && /--mode\s+["']?proposal/.test(cmd)) {
     const { change, point } = pointOf();
