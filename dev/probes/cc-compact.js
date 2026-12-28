@@ -41,6 +41,15 @@ const CASES = [
   { id: 'G', name: 'settings.json 的 env 里写 CLAUDE_CODE_AUTO_COMPACT_WINDOW=500000，上报 48 万', settings: { env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '500000' } }, env: {}, big: 480000 },
   { id: 'H', name: 'settings 里 autoCompactWindow=933000（套件默认写的：上限 100 万的 90%），上报 91 万', settings: { autoCompactWindow: 933000 }, env: {}, big: 910000 },
   { id: 'I', name: 'settings 里 autoCompactWindow=933000，上报 98 万（跳过了压缩线）', settings: { autoCompactWindow: 933000 }, env: {}, big: 980000 },
+  // 下面几个 2026-12-28 加的：2.1.323 起不认识的模型名按 100 万算（以前 20 万），2.1.334 起什么都不设约 40 万就压（关了遥测的先生效）
+  { id: 'J', name: '什么都不设、关遥测，上报 42 万', settings: {}, env: { DISABLE_TELEMETRY: '1' }, big: 420000 },
+  { id: 'K', name: 'autoCompactWindow=733000（套件默认写的：100 万的 70%）、关遥测，上报 42 万', settings: { autoCompactWindow: 733000 }, env: { DISABLE_TELEMETRY: '1' }, big: 420000 },
+  { id: 'L', name: '不认识的模型名，什么都不设，上报 25 万', settings: {}, env: { DISABLE_TELEMETRY: '1', ANTHROPIC_MODEL: 'Qwen3-Flash-Next' }, big: 250000 },
+  { id: 'M', name: '不认识的模型名，autoCompactWindow=733000，上报 30 万', settings: { autoCompactWindow: 733000 }, env: { DISABLE_TELEMETRY: '1', ANTHROPIC_MODEL: 'Qwen3-Flash-Next' }, big: 300000 },
+  { id: 'N', name: '不认识的模型名，autoCompactWindow=733000，上报 71 万', settings: { autoCompactWindow: 733000 }, env: { DISABLE_TELEMETRY: '1', ANTHROPIC_MODEL: 'Qwen3-Flash-Next' }, big: 710000 },
+  { id: 'O', name: '不认识的模型名，autoCompactWindow=733000，CLAUDE_CODE_MAX_CONTEXT_TOKENS=256000，上报 24 万', settings: { autoCompactWindow: 733000 }, env: { DISABLE_TELEMETRY: '1', ANTHROPIC_MODEL: 'Qwen3-Flash-Next', CLAUDE_CODE_MAX_CONTEXT_TOKENS: '256000' }, big: 240000 },
+  { id: 'P', name: '不认识的模型名，autoCompactWindow=733000，CLAUDE_CODE_DISABLE_1M_CONTEXT=1，上报 25 万', settings: { autoCompactWindow: 733000 }, env: { DISABLE_TELEMETRY: '1', ANTHROPIC_MODEL: 'Qwen3-Flash-Next', CLAUDE_CODE_DISABLE_1M_CONTEXT: '1' }, big: 250000 },
+  { id: 'Q', name: 'autoCompactWindow=733000，modelSettings 里给这个模型写 500000（/autocompact 存的就是它），上报 48 万', settings: { autoCompactWindow: 733000, modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 500000 }, 'claude-opus-5-6': { autoCompactWindow: 500000 } } }, env: { DISABLE_TELEMETRY: '1' }, big: 480000 },
 ];
 
 (async () => {
