@@ -293,8 +293,9 @@ function autoMemoryNote(r) {
  * 2.1.259 这类新版本，没设窗口时不按用量自己压缩，要等接口报"请求太长"才补救；内网网关、内网模型的报错它认不出，
  * 上下文一直涨，过了 100% 也不压缩（2026-10-01 用户遇到的，真的 Claude Code 加假模型实测过）。设了之后它在"窗口 − 3.3 万"处压缩。
  * 窗口 = 上下文上限 × 百分比 + 3.3 万，钳到 10 万到 96 万（2.1.259 实测窗口设到 97.7 万以上，还没压缩就先报 Prompt is too long）。
- * 写在 settings.json 的 autoCompactWindow（Claude Code 自己的设置，2.1.120、2.1.259 都认）。这一项归配置页管：
- * 在 Claude Code 里用 /autocompact 改过的，下次保存开关、升级时换回配置页算出来的值。
+ * 2.1.334 起不设也会压，在约 40 万处（2.1.358 实测），配置页选"不管"的就是这样。
+ * 写在 settings.json 的 autoCompactWindow（Claude Code 自己的设置，2.1.120 到 2.1.358 都认）。这一项归配置页管。
+ * 在 Claude Code 里敲 /autocompact <数>，新版（2.1.289 起实测）按模型名另存在 modelSettings 里，比顶层这一项优先：见 dropModelWindows。
  * 关掉（填 0）、卸载时，只收回自己写的那个值（installed.json 的 autoCompactWindow 记着）；装之前你自己设过的，记在 autoCompactWindowOrig，收回时还给你。
  * 返回 set / kept / removed / none
  */
@@ -305,10 +306,40 @@ function autoCompactWindow() {
   const limit = Number(c.contextLimitTokens) > 0 ? Number(c.contextLimitTokens) : 1000000;
   return Math.max(100000, Math.min(960000, Math.round(limit * Math.min(p, 95) / 100) + 33000));
 }
+/** 这个数是不是照配置页、安装器给的那条 /autocompact 命令敲的：上限 × 30 到 95 的整数百分比（配置页填得出来的）+ 3.3 万。两头被钳住的 10 万、96 万谁都可能敲，不算 */
+function fromAdvice(v) {
+  const limits = [1000000, Number(kitConfig().contextLimitTokens) || 0].filter((x) => x > 0);
+  return Number.isInteger(v) && v > 100000 && v < 960000 && limits.some((l) => { for (let p = 30; p <= 95; p++) if (Math.round(l * p / 100) + 33000 === v) return true; return false; });
+}
+/**
+ * 敲 /autocompact 存在 modelSettings["<模型名>"].autoCompactWindow 里的值，比顶层的优先：以前配置页改了压缩线，敲过的人那里不起作用，
+ * 而那条命令正是配置页和安装器教他敲的（2026-12-28）。这样处理：
+ *   配置页的压缩线这次改了（changed）  都去掉，改了就是要它生效
+ *   照配置页给的命令敲的（fromAdvice）  和现在的不一样就去掉
+ *   自己敲的别的数                      不动，提醒一句以它为准
+ * 压缩线选"不管"、卸载：只去掉照配置页敲的那些。返回 { gone: [模型名], kept: [[模型名, 值]] }
+ */
+function dropModelWindows(s, want, changed) {
+  const gone = []; const kept = []; const all = s.modelSettings;
+  if (!isObj(all)) return { gone, kept };
+  for (const m of Object.keys(all)) {
+    const v = isObj(all[m]) ? all[m].autoCompactWindow : undefined;
+    if (v === undefined || v === want) continue;
+    if (!(want && changed) && !fromAdvice(v)) { kept.push([m, v]); continue; }
+    delete all[m].autoCompactWindow; gone.push(m);
+    if (!Object.keys(all[m]).length) delete all[m];
+  }
+  if (!Object.keys(all).length) delete s.modelSettings;
+  return { gone, kept };
+}
 function applyAutoCompact(s, man, remove) {
   const want = remove ? 0 : autoCompactWindow();
   const cur = s.autoCompactWindow;
   const ours = man.autoCompactWindow !== undefined && cur === man.autoCompactWindow;
+  // 上次算出来的线（0 是"不管"）：从"不管"改回来也算改了（复审 9）。老版本没记的，看它写过的窗口
+  const last = man.autoCompactWant !== undefined ? man.autoCompactWant : man.autoCompactWindow;
+  applyAutoCompact.models = dropModelWindows(s, want, last !== undefined && last !== want);
+  if (remove) delete man.autoCompactWant; else man.autoCompactWant = want;
   if (want) {
     if (cur !== undefined && man.autoCompactWindow === undefined && man.autoCompactWindowOrig === undefined) man.autoCompactWindowOrig = cur;
     man.autoCompactWindow = want;
@@ -326,6 +357,9 @@ function autoCompactNote(r, s) {
   const w = s && s.autoCompactWindow;
   if (r === 'set') console.log('  [OK] 自动压缩：上下文用到约 ' + Math.round((w - 33000) / 1000) + 'k token 时，Claude Code 自己压缩（settings.json 的 autoCompactWindow=' + w + '）。新开的会话生效；开着的会话在 Claude Code 里敲 /autocompact ' + w + ' 马上生效');
   else if (r === 'removed') console.log(s && s.autoCompactWindow !== undefined ? '  [OK] 自动压缩的窗口换回了你装套件之前设的 ' + s.autoCompactWindow : '  [OK] 自动压缩的窗口去掉了，照 Claude Code 自己的');
+  const mw = applyAutoCompact.models || { gone: [], kept: [] };
+  if (mw.gone.length) console.log('  [OK] 以前在 Claude Code 里敲 /autocompact 给 ' + mw.gone.join('、') + ' 单独存的窗口去掉了，照配置页的压缩线');
+  if (mw.kept.length && (r === 'set' || r === 'kept')) console.log('  [!] 你在 Claude Code 里敲过 /autocompact：' + mw.kept.map(([m, v]) => m + ' 按 ' + v).join('、') + '，以它为准，配置页的压缩线对它不起作用。想让配置页管，在配置页改一次压缩线再保存');
   const env = s && isObj(s.env) ? s.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW : undefined;
   if (env !== undefined && (r === 'set' || r === 'kept')) console.log('  [!] settings.json 的 env 里你自己设了 CLAUDE_CODE_AUTO_COMPACT_WINDOW=' + env + '，Claude Code 以它为准，配置页的"自动压缩线"不起作用');
 }

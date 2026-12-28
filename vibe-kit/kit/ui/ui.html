@@ -570,7 +570,8 @@
       <h2>上下文和交接</h2>
       <p class="hint">改完点底部的保存条。上限、百分比：开着的会话不用重开，下一条消息就按新值算；自动压缩的线新开的会话生效。</p>
       <div class="opt">
-        <div><div class="t">上下文上限</div><div class="d">状态栏进度条的分母，单位 token。填 0：用 Claude Code 自己报的窗口大小。</div></div>
+        <div><div class="t">上下文上限</div><div class="d">状态栏进度条的分母，单位 token。填 0：用 Claude Code 自己报的窗口大小。</div>
+          <details class="more"><summary>细节</summary><ul><li>填 0 要小心：模型名 Claude Code 不认识时，它报的是 100 万（2.1.323 起；以前报 20 万），不是模型真实的窗口。真实窗口小的，在这里填真实的数，压缩线跟着算。</li></ul></details></div>
         <div class="ctl"><input type="number" id="k_contextLimitTokens" min="0" step="10000" style="width:130px"></div>
       </div>
       <div class="opt">
@@ -579,10 +580,11 @@
             <li>手动交接必须明确选择记录；一句"继续"不会恢复旧记录。</li>
             <li>选"问我"时，这一轮说完 Claude 用提问框问你；选"再做一会儿"，再涨 10% 才再问。</li>
             <li>选"提醒一句""问我"时，再过 15 个百分点（最高 95）Claude Code 才压缩，这样先提醒、再压缩。</li>
-            <li>新版的 Claude Code（2.1.259 这类）不设压缩线时不按用量压缩，要等模型接口报"请求太长"才补救。内网模型报的错它认不出，上下文会一直涨，过了 100% 也不压缩。所以默认设着。</li>
-            <li>套件把压缩线写进 settings.json 的 <span class="mono">autoCompactWindow</span>（窗口 = 上限 × 百分比 + 3.3 万，Claude Code 在"窗口 − 3.3 万"处压缩）。2.1.120、2.1.259、2.1.289 都认。</li>
+            <li>不设压缩线会怎样：2.1.259 这类不按用量压缩，要等模型接口报"请求太长"才补救，内网模型报的错它认不出，上下文会一直涨，过了 100% 也不压缩。2.1.334 起不设也会压，在约 40 万处。所以默认设着；选"不管"就是上面这样。</li>
+            <li>套件把压缩线写进 settings.json 的 <span class="mono">autoCompactWindow</span>（窗口 = 上限 × 百分比 + 3.3 万，Claude Code 在"窗口 − 3.3 万"处压缩）。2.1.120 到 2.1.358 都认。</li>
             <li>窗口最大写到 96 万，也就是最晚用到 92.7 万压缩：实测窗口再大，Claude Code 还没压缩就先报 Prompt is too long 了。下面的预览里写着算出来的数。</li>
             <li>压缩线改了之后新开的会话生效。开着的会话在 Claude Code 里敲下面算好的那条 <span class="mono">/autocompact</span> 命令，马上生效。</li>
+            <li>敲过 <span class="mono">/autocompact</span> 的，Claude Code 按模型另存一份，比这里的优先。在这里改压缩线再保存，另存的就去掉，照这里的来；没改压缩线的，你自己敲的别的数不动。</li>
           </ul></details></div>
         <div class="ctl"><select id="k_contextAction"><option value="compact">自动压缩</option><option value="remind">提醒一句</option><option value="ask">问我要不要交接</option><option value="off">不管</option></select></div>
       </div>
