@@ -18,7 +18,8 @@ function fakeClaude(h) {
   const log = path.join(h.root, 'calls.jsonl'); const plan = path.join(h.root, 'plan.json');
   fs.writeFileSync(js, `const fs=require('fs');let s='';process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>{
 const args=process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(log)},JSON.stringify({args,prompt:s,cwd:process.cwd(),claudecode:process.env.CLAUDECODE||'',traffic:process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC||'',mds:process.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS||''})+'\\n');
+let set={};try{set=JSON.parse(fs.readFileSync(args[args.indexOf('--settings')+1],'utf8'))}catch(e){}
+fs.appendFileSync(${JSON.stringify(log)},JSON.stringify({args,settings:set,prompt:s,cwd:process.cwd(),claudecode:process.env.CLAUDECODE||'',traffic:process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC||'',mds:process.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS||''})+'\\n');
 let p=[];try{p=JSON.parse(fs.readFileSync(${JSON.stringify(plan)},'utf8'))}catch(e){}
 const n=fs.readFileSync(${JSON.stringify(log)},'utf8').split('\\n').filter(Boolean).length;
 let r=p[Math.min(n-1,p.length-1)]||'{"issues":[]}';
@@ -67,7 +68,7 @@ function setup(name, config) {
       const a = c[0].args.join(' ');
       H.ok('不带工具（--tools 空）', /--tools (""|$| )/.test(a) || c[0].args.includes(''), a);
       H.ok('关掉钩子（--settings）', c[0].args.includes('--settings'), a);
-      let st = {}; try { st = JSON.parse(fs.readFileSync(c[0].args[c[0].args.indexOf('--settings') + 1], 'utf8')); } catch (e) { st = {}; }
+      const st = c[0].settings || {}; // 审完那个文件就删了，由假 claude 当场读下来
       H.ok('网关迟迟不回：等得比单次审查的 20 分钟上限长，不在 5 分钟时断开重发（2026-12-28）', st.disableAllHooks === true && Number((st.env || {}).CLAUDE_STREAM_IDLE_TIMEOUT_MS) > 20 * 60000, st);
       H.ok('不指定模型（20261109 起，#427）', !c[0].args.includes('--model'), a);
       H.ok('不留会话记录', a.includes('--no-session-persistence'), a);
