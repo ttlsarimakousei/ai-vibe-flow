@@ -151,7 +151,7 @@ npm 上最新是 2.1.289（2026-10-03）。下面这些来自官方的 CHANGELOG
 - 失败的 Bash 走 PostToolUseFailure，顶层 `error` 是 `Exit code N`、一个换行，再跟命令的全部输出（stdout、stderr 混在一起）；会话记录里这条 tool_result 是同样的文字、`is_error: true`。
 - PostToolUseFailure 的 `hookSpecificOutput.additionalContext` 送得到模型（和 PostToolUse 一样，下一次请求里带着）。
 - PreToolUse 不拦、只给 `additionalContext`：工具照常执行，那句话随工具结果一起送到模型。模型读到它时工具已经跑完了，所以"动手之前提醒"不能靠它，要在用户开口、收工这些时机说。
-- Bash 工具起的进程里：2.1.289 有环境变量 `CLAUDE_CODE_SESSION_ID`（就是会话号），2.1.120 没有。两版都是：命令执行时，这条 tool_use 已经写进了会话记录（最后一条），记录里带着当前目录 `cwd`。没有环境变量时，工具按"最近改过的会话记录里还没有结果的那条命令"认出自己（lib/edited-files.js 的 findSession）。
+- Bash 工具起的进程里：2.1.259、2.1.289、2.1.358 有环境变量 `CLAUDE_CODE_SESSION_ID`（就是钩子收到的会话号，子代理里也是主会话的；2026-12-28 补测 2.1.259、2.1.358），2.1.120 没有。两版都是：命令执行时，这条 tool_use 已经写进了会话记录（最后一条），记录里带着当前目录 `cwd`。没有环境变量时，工具按"最近改过的会话记录里还没有结果的那条命令"认出自己（lib/edited-files.js 的 findSession）。
 
 ## 中途打断和步骤显示（2026-11-03 实测）
 
@@ -274,3 +274,19 @@ npm 上最新是 2.1.289（2026-10-03）。下面这些来自官方的 CHANGELOG
 | Bash 的权限确认框，钩子等 10 秒后 `allow` | 框收起，命令执行 |
 
 官方文档（code.claude.com/docs/en/hooks，2026-11-13 读）：PermissionRequest 的决定是 `hookSpecificOutput.decision.behavior` allow / deny，allow 可带 `updatedInput`，deny 可带 `message`；Notification 不能作答；没有"多久没答就怎样"的设置；命令钩子默认超时 600 秒，到点结束、输出丢掉。settings.json 里新加的钩子要重开 Claude Code 才登记得上。
+
+## 后台命令（2026-12-28 实测）
+
+`dev/probes/cc-background.js` 在 2.1.120、2.1.259、2.1.289、2.1.358 上实测（`-p`，假网关），四版一样的写一次：
+
+- **PostToolUse 在启动那一刻就来**，不等命令跑完。`tool_response` 和前台成功的一样（`stdout`、`stderr` 空，`interrupted: false`），只多一个 `backgroundTaskId`（驼峰，不是 `background_task_id`）。2.1.358 还有 `backgroundOutputPath`。
+- **前台超时被挪到后台的也一样**：多一个 `timedOutAfterMs`（2.1.120 是 `assistantAutoBackgrounded`）。2.1.358 的 `stdout` 会带已经打出来的半截输出。
+- **跑完没有工具钩子**。会话记录里来一条通知，内容四版一样：`<task-notification>` 里有 `<task-id>`、`<tool-use-id>`、`<output-file>`、`<status>`（completed、failed）、`<summary>`（末尾是 `completed (exit code 0)` 或 `failed with exit code 1`）。这台电脑的真实会话记录里还有 `stopped`：上个会话结束时没跑完的，几条会合成一条通知，任务号写在 `<summary>` 里（`Task ids: a, b`）。
+- 通知落在三种条目里：`queue-operation`（operation 是 enqueue）、干活中途收到的 `attachment`（type 是 queued_command，正文在 prompt）、收工之后来的用户条目（origin.kind 是 task-notification）。
+- 2.1.289、2.1.358 上每条通知还触发一次 UserPromptSubmit（干活中途的也触发）；2.1.120、2.1.259 的 `-p` 里不触发。
+- 会话记录里结果条目的 `toolUseResult` 带同样的 `backgroundTaskId`；给模型的文字是 `Command running in background with ID: …` 或者 `Command did not complete within its 2s timeout and was moved to the background (ID: …)`。
+- **模型用 TaskStop 停掉的，之后不再来通知**（四版一样，这台电脑的真实记录里 55 次也都没有）。只有那次工具结果：`toolUseResult` 是 `{ message: "Successfully stopped task: <任务号> (<命令>)", task_id, task_type, command }`。
+- 用 TaskOutput 等到结果的（2.1.120、2.1.259 有这个工具，2.1.277 删了），通知照样来。
+- **子代理里放后台的**：启动那两条在子代理自己的记录里（`<会话号>/subagents/agent-*.jsonl`），完成通知在**主会话的记录**里有一条 `queue-operation`（enqueue），四版一样。钩子收到的 `transcript_path` 是主会话的，所以认得到。2.1.120 上子代理先结束的，它还没跑完的那条不来通知；2.1.259 起照样来。
+- 没实测：`/clear` 之后，以前放后台的那条通知落不落在新会话的记录里。
+- 没实测：2.1.352 起，跑了一分钟以上的命令在子代理来消息时会被挪到后台（更新日志：PostToolUse 看到空的成功，`-p` 里不会）。这台电脑 2.1.309 到 2.1.334 的真实会话记录里，来消息被挪过去的带 `backgroundTaskId` 和 `backgroundedToDeliverMessage`。
