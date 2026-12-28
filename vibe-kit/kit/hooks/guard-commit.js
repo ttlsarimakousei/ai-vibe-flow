@@ -468,6 +468,10 @@ function handle(j) {
 function handleOne(j) {
   const out = check(j);
   if (out || /^mcp__/.test(String(j.tool_name || ''))) return out;
+  // 登记自测、登记审查处理要看验证证据，那两个工具读不到会话记录：放后台跑完了的在这里先结算
+  try {
+    if (/\b(?:workflow|review)\.js\b/.test(String((j.tool_input && j.tool_input.command) || ''))) require('../lib/evidence').settle(j);
+  } catch (e) { if (e && e.code === 'VIBE_HOOK_BUDGET') throw e; try { feedback.recordHookError('guard-commit 结算后台验证', j, e); } catch (x) { /* 记不了也放行 */ } }
   // review.js run 最多等 9 分钟（第 72 条）：Bash 默认 2 分钟就断了，这里给够。断了也不要紧，后台接着审，再跑一次接着等
   try {
     const input = j.tool_input || {};

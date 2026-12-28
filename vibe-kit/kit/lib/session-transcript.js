@@ -156,9 +156,51 @@ function toolResultsRaw(entries) {
     for (const b of c) {
       if (!b || b.type !== 'tool_result') continue;
       const text = typeof b.content === 'string' ? b.content : (Array.isArray(b.content) ? b.content.map((x) => (x && x.text) || '').join('\n') : JSON.stringify(b.content || ''));
-      out.set(b.tool_use_id, { error: !!b.is_error, text, at: Date.parse(e.timestamp || '') || 0, pos });
+      out.set(b.tool_use_id, { error: !!b.is_error, text, at: Date.parse(e.timestamp || '') || 0, pos, bg: e.toolUseResult ? backgroundId(e.toolUseResult) : ((text.match(BG_TEXT) || [])[1] || '') });
     }
   });
+  return out;
+}
+
+/**
+ * 命令被放到后台时的任务号，不是后台的返回 ''。模型自己放后台（run_in_background）、前台超时被挪过去、来消息时被挪过去的，
+ * tool_response 和会话记录的 toolUseResult 里都是 backgroundTaskId，带着空的或者半截的输出，看着和成功一样（2.1.120 到 2.1.358 实测，
+ * docs/claude-code-facts.md"后台命令"）。启动了不等于跑过，跑没跑过看 taskOutcomes
+ */
+const backgroundId = (r) => (r && typeof r === 'object' ? String(r.backgroundTaskId || r.background_task_id || '') : '');
+/** 会话记录里没有 toolUseResult 时按那句固定的话认 */
+const BG_TEXT = /(?:^|\n)Command (?:running in background with ID|[^\n]{0,160}moved to the background \(ID):?\s*([\w-]+)/;
+
+/**
+ * 后台任务的结局：任务号 → { ok, code, at, file, stopped }。还在跑的不在里面。
+ * 完成那一刻没有工具钩子，只有会话记录里的通知：用户条目、queued_command 附件、queue-operation 三种，内容一样。
+ * 只认这三种条目，工具输出里碰巧有一样文字的不算。退出码是 0 才算过。子代理里放后台的，通知也记在主会话的记录里（queue-operation）。
+ * 没跑完就停了的 stopped 是 true：模型用 TaskStop 停掉的不会再来通知，认它的工具结果
+ */
+function taskOutcomes(entries) {
+  return require('./invocation').object(entries, 'outcomes', () => taskOutcomesRaw(entries));
+}
+
+function taskOutcomesRaw(entries) {
+  const out = new Map();
+  for (const e of entries) {
+    if (!e) continue;
+    const at = Date.parse(e.timestamp || '') || 0;
+    const r = e.type === 'user' && e.toolUseResult;
+    if (r && typeof r === 'object' && r.task_id && /^Successfully stopped task/i.test(String(r.message || ''))) { if (!out.has(String(r.task_id))) out.set(String(r.task_id), { ok: false, code: null, at, file: '', stopped: true }); continue; }
+    const a = e.type === 'attachment' && e.attachment && e.attachment.type === 'queued_command' ? e.attachment.prompt : null;
+    const t = String(a != null ? (Array.isArray(a) ? a.map((b) => (b && b.text) || '').join('\n') : a) : e.type === 'queue-operation' && e.operation === 'enqueue' ? e.content || '' : isTaskNote(e) ? textOf(e) : '');
+    if (!/^\s*<task-notification>/.test(t)) continue;
+    const tag = (n) => ((t.match(new RegExp('<' + n + '>([\\s\\S]*?)</' + n + '>')) || [])[1] || '').trim();
+    const status = tag('status'); const summary = tag('summary');
+    // 没有 status 的是中途的进展，不是结局
+    if (!status) continue;
+    const m = summary.match(/exit code:?\s*(-?\d+)\)?\s*$/i);
+    const code = m ? Number(m[1]) : null;
+    // 上个会话结束时没跑完的几条合成一条（status 是 stopped），任务号写在说明里：Task ids: a, b
+    const ids = [tag('task-id')].concat(status === 'stopped' ? ((summary.match(/Task ids:\s*([\w, -]+)/i) || [])[1] || '').split(/[,\s]+/) : []);
+    for (const id of ids) if (id && !out.has(id)) out.set(id, { ok: status === 'completed' && code === 0, code, at, file: tag('output-file'), stopped: /^(?:stopped|killed)$/.test(status) });
+  }
   return out;
 }
 
@@ -211,4 +253,4 @@ function projectReads(calls) {
   return out;
 }
 
-module.exports = { uniquifyToolIds, tailEntries, textOf, lastUsageTokens, contextPercent, isUserTurn, turnStart, toolResults, isTaskNote, isTaskNotePrompt, toolCalls, READ_CMD, projectReads };
+module.exports = { uniquifyToolIds, tailEntries, textOf, lastUsageTokens, contextPercent, isUserTurn, turnStart, toolResults, backgroundId, taskOutcomes, isTaskNote, isTaskNotePrompt, toolCalls, READ_CMD, projectReads };

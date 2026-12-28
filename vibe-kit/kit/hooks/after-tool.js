@@ -5,13 +5,14 @@
  *   编译、测试命令失败：第一个错误、文件:行、前后 5 行源码（lib/fail-summary.js）
  *   改了 .sql、Mapper XML：和查库技能存的表结构对不上的表名、列名（lib/sql-check.js，只提醒）
  *   开始走 OpenSpec 了还没拿到规范：送规范（lib/stage-rules.js）
+ * 放后台跑的命令（2026-12-28）：启动时拿到的是空的"成功"，不算通过也不算失败，跑完了由 lib/evidence.js 的 settle 按退出码结算。
  * 还记一笔"命令失败 → 改了文件 → 同一条命令再跑通过"，够条件的成经验规则候选（lib/fix-pass.js），不送话。
  */
 const S = require('../lib/session');
 function successful(j) {
   if (j.hook_event_name !== 'PostToolUse') return false;
   const r = j.tool_response;
-  if (!r || typeof r !== 'object' || r.isError || r.is_error || r.interrupted || r.error || r.isRunning || r.is_running || r.background_task_id || r.task_id || r.session_id) return false;
+  if (!r || typeof r !== 'object' || r.isError || r.is_error || r.interrupted || r.error || r.isRunning || r.is_running || S.backgroundId(r) || r.task_id || r.session_id) return false;
   const code = r.exit_code !== undefined ? r.exit_code : r.exitCode;
   if (code !== undefined && Number(code) !== 0) return false;
   const out = String(r.stdout || '') + '\n' + String(r.stderr || '');
@@ -29,9 +30,11 @@ function openspecHint() {
 function handle(j) {
   try {
     require('../lib/invocation').phase('登记操作许可');
-    require('../lib/permissions').consume(j, successful(j));
+    const launched = j.hook_event_name === 'PostToolUse' && !!S.backgroundId(j.tool_response);
+    // 放后台的推送：启动就算用掉这次许可（以前就是这样），不然没跑完之前还能再推一次
+    require('../lib/permissions').consume(j, launched || successful(j));
     // 验证证据；模块升级不同步时保持原工具结果。
-    try { require('../lib/invocation').phase('登记验证证据'); require('../lib/evidence').recordTool(j, successful(j)); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') require('../lib/feedback').recordHookError('after-tool 验证证据', j, e); }
+    try { require('../lib/invocation').phase('登记验证证据'); const E = require('../lib/evidence'); if (launched) E.recordLaunch(j); else E.recordTool(j, successful(j)); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') require('../lib/feedback').recordHookError('after-tool 验证证据', j, e); }
     // 做任务时需求文档改了：落盘之后马上比指纹、按规矩重定范围（第 76 条：以前要到下一次改文档才发现，中间状态栏和拦截对不上）
     // 只在这次可能动到需求文档时比（复审 P3-13）：改的文件在 openspec/changes 下，或者命令里提到 openspec；失败的不比
     let scopeNote = '';
@@ -62,13 +65,13 @@ function handle(j) {
     // 命令失败 → 改了文件 → 同一条命令再跑通过：记一条经验规则候选（K3 M11，lib/fix-pass.js）。只记账，不影响工具结果
     try {
       const FP = require('../lib/fix-pass');
-      if (/^(Bash|PowerShell)$/.test(String(j.tool_name || ''))) { if (successful(j)) FP.passed(j); else FP.failed(j); }
+      if (/^(Bash|PowerShell)$/.test(String(j.tool_name || ''))) { if (successful(j)) FP.passed(j); else if (!launched) FP.failed(j); }
       else if (/^(Edit|Write|MultiEdit)$/.test(String(j.tool_name || '')) && successful(j)) FP.edited(j);
     } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') require('../lib/feedback').recordHookError('after-tool 经验候选', j, e); }
     // 编译、测试命令失败：第一个错误、文件:行、前后 5 行源码作为摘要送给模型（K3 M08，lib/fail-summary.js）。成功的什么都不加
     const notes = [];
     if (scopeNote) notes.push(scopeNote);
-    if (/^(Bash|PowerShell)$/.test(String(j.tool_name || '')) && !successful(j)) { try { const s = require('../lib/fail-summary').summarize(j); if (s) notes.push(s); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') require('../lib/feedback').recordHookError('after-tool 失败摘要', j, e); } }
+    if (/^(Bash|PowerShell)$/.test(String(j.tool_name || '')) && !launched && !successful(j)) { try { const s = require('../lib/fail-summary').summarize(j); if (s) notes.push(s); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') require('../lib/feedback').recordHookError('after-tool 失败摘要', j, e); } }
     // 改了 .sql、Mapper XML：拿查库技能存的表结构缓存核对表名、列名，对不上提醒一句，不拦（K3 M10，lib/sql-check.js）
     if (/^(Edit|Write|MultiEdit)$/.test(String(j.tool_name || '')) && successful(j)) { try { const s = require('../lib/sql-check').hintFor(j); if (s) notes.push(s); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') require('../lib/feedback').recordHookError('after-tool 表结构核对', j, e); } }
     // 需求文档写齐了：钩子自己跑 openspec validate --strict，没过把报错送给模型，过了说一句不用再跑（第 71 条第 1 点，lib/spec-validate.js）

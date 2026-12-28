@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const { atHome, FLOW_SKILL, setFlow, flowTouch, flowChanges, flowState, flowDone, userSaid, changeStarted, tailEntries, textOf, listChanges, readConfig, readConfigFor, readState, writeState, updateState, blockOut, lastUsageTokens, contextPercent, artifactOf, STAGE, artifactHash, artifactFiles, normKey, proposalCapabilities, hookLog, VERIFY_CMD, sectionOf, pathTokens, pathExists, projectReads, nestedRepos, planSummary, planUnlisted, refreshPlan, turnStart, toolCalls, toolResults, allChanges, mentionsChange, archivedNames, archivedSince, proposalReviewed, codeReviewed, codeReviewIssue, changeBorn, sessionStartMs, sessionChanges, handoverWrittenIn, syncTicks, TASK_LINE, taskKey, cli } = require('../lib/session');
+const { atHome, FLOW_SKILL, setFlow, flowTouch, flowChanges, flowState, flowDone, userSaid, changeStarted, tailEntries, textOf, listChanges, readConfig, readConfigFor, readState, writeState, updateState, blockOut, lastUsageTokens, contextPercent, artifactOf, STAGE, artifactHash, artifactFiles, normKey, proposalCapabilities, hookLog, VERIFY_CMD, sectionOf, pathTokens, pathExists, projectReads, nestedRepos, planSummary, planUnlisted, refreshPlan, turnStart, toolCalls, toolResults, taskOutcomes, allChanges, mentionsChange, archivedNames, archivedSince, proposalReviewed, codeReviewed, codeReviewIssue, changeBorn, sessionStartMs, sessionChanges, handoverWrittenIn, syncTicks, TASK_LINE, taskKey, cli } = require('../lib/session');
 let report = null;
 try { report = require('../lib/report.js'); } catch (e) { /* 老版本没有 */ }
 let tidy = null;
@@ -860,7 +860,13 @@ async function handle(j) {
   const isEdit = (c) => /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(c.name) && !failed(c) && !!fileOf(c);
   const isSource = (c, re) => isEdit(c) && re.test(fileOf(c)) && !nonSource(fileOf(c));
   const lastIndex = (pred) => { for (let i = calls.length - 1; i >= 0; i--) if (pred(calls[i])) return i; return -1; };
-  const ranAfter = (idx, re) => calls.slice(idx + 1).some((c) => /^(Bash|PowerShell)$/.test(c.name) && !unavailable(c) && !failed(c) && re.test(String(c.input.command || '')));
+  // 放后台跑完了的验证命令先结算，下面都按结算后的证据看
+  try { require('../lib/evidence').settle(j); } catch (e) { if (e && e.code === 'VIBE_HOOK_BUDGET') throw e; if (feedback) feedback.recordHookError('verify-gate（结算后台验证）', j, e); }
+  // 放后台跑的：启动不算跑过，要等到跑完的通知、算过了才算（和结算同一个口径）。'' 不是后台的，running 还没跑完，bad 没过，stopped 没跑完就停了（当没跑过）
+  const bgState = (c) => { const r = results.get(c.id); if (!r || !r.bg) return ''; const o = taskOutcomes(entries).get(r.bg); return !o ? 'running' : o.stopped ? 'stopped' : require('../lib/evidence').passed(o) ? 'ok' : 'bad'; };
+  const ranAfter = (idx, re) => calls.slice(idx + 1).some((c) => /^(Bash|PowerShell)$/.test(c.name) && !unavailable(c) && !failed(c) && re.test(String(c.input.command || '')) && /^(?:ok)?$/.test(bgState(c)));
+  // 最后一次修改之后放后台、还没算过的那条快检（起服务的不算，它不会跑完）
+  const bgAfter = (idx) => calls.slice(idx + 1).filter((c) => /^(Bash|PowerShell)$/.test(c.name) && /^(?:running|bad)$/.test(bgState(c)) && require('../lib/evidence').isCheck(String(c.input.command || ''), c.name === 'PowerShell', cwd)).pop();
   const names = (list) => [...new Set(list.map((c) => path.basename(fileOf(c))))].slice(0, 5).join('、');
   let changesMemo = null;
   const changes = () => changesMemo || (changesMemo = listChanges(cwd));
@@ -898,7 +904,15 @@ async function handle(j) {
     const last = codeNeedingCheck.length ? calls.indexOf(codeNeedingCheck[codeNeedingCheck.length - 1]) : -1;
     const roots = [...new Set(codeNeedingCheck.map((c) => require('../lib/workspace').rootOf(path.dirname(fileOf(c)))))];
     const proved = roots.length > 0 && roots.every((r) => require('../lib/evidence').commands(r).length > 0);
-    if (last >= 0 && !proved && !ranAfter(last, VERIFY_CMD) && !SAID_UNVERIFIED.test(lastSaid)) return '这一轮改了代码（' + names(codeNeedingCheck) + '），最后一次修改之后没有成功跑过快检。按项目说明（.vibe/project.md）里的快检命令验一下，把这一轮改过的文件一起传；确实没法验，就明说"没验证"和原因。';
+    if (last >= 0 && !proved && !ranAfter(last, VERIFY_CMD) && !SAID_UNVERIFIED.test(lastSaid)) {
+      const bg = bgAfter(last);
+      const cmd = bg ? '`' + String(bg.input.command || '').replace(/\s+/g, ' ').trim().slice(0, 120) + '`' : '';
+      // 看不出是快检脚本还是服务的（bash .vibe/x.sh、node x.js）：两种都说（复审 R2）
+      const vague = !!bg && require('../lib/evidence').kindOf(String(bg.input.command || '')) === 'other';
+      if (bg && bgState(bg) === 'running') return '这一轮改了代码（' + names(codeNeedingCheck) + '），放后台跑的 ' + cmd + ' 还没跑完，启动不算跑过。' + (vague ? '它是快检的话，' : '') + '不要再起一遍，也不要说验证过了：这一轮先交代"还没验证完，后台在跑"，等跑完的通知来了看结果，没过就接着改。' + (vague ? '它是一直跑着的服务的话，另外按项目说明（.vibe/project.md）里的快检命令验一下。' : '');
+      if (bg) return '这一轮改了代码（' + names(codeNeedingCheck) + '），放后台跑的 ' + cmd + ' 没过。读它的输出文件，照第一个错误改完再跑；确实解决不了，就明说"没验证"和原因。';
+      return '这一轮改了代码（' + names(codeNeedingCheck) + '），最后一次修改之后没有成功跑过快检。按项目说明（.vibe/project.md）里的快检命令验一下，把这一轮改过的文件一起传；确实没法验，就明说"没验证"和原因。';
+    }
     return '';
   };
   if (!j.stop_hook_active) {
@@ -907,7 +921,7 @@ async function handle(j) {
     const lp = pageEdits.length ? calls.indexOf(pageEdits[pageEdits.length - 1]) : -1;
     const probePassed = calls.slice(lp + 1).some((c) => {
       const text = String((results.get(c.id) || {}).text || '');
-      return /^(Bash|PowerShell)$/.test(c.name) && /probe-run\.js/.test(String(c.input.command || '')) && !failed(c) && /PAGE_PROBE\s+\{"ok":true[,}]/.test(text) && !/Exit code:?\s*[1-9]|running in (?:the )?background|still running|后台运行/i.test(text);
+      return /^(Bash|PowerShell)$/.test(c.name) && /probe-run\.js/.test(String(c.input.command || '')) && !failed(c) && !bgState(c) && /PAGE_PROBE\s+\{"ok":true[,}]/.test(text) && !/Exit code:?\s*[1-9]|running in (?:the )?background|still running|后台运行/i.test(text);
     });
     if (lp >= 0 && !ranAfter(lp, /scenario-run/) && !probePassed && !SAID_NO_PAGE.test(lastSaid)) todo.push('这一轮改了页面文件（' + names(pageEdits) + '），还没在浏览器里看过。按 /vk-see-page 跑受影响的页面；场景做不了的，用 page/probe-run.js 执行 .vibe/tmp/<事由>/ 下的探针，断言通过并返回实际读到的值。失败、超时或只启动不算通过。这次改动确实不影响页面显示，就说明原因。');
     // 它说要攒着打勾：不行，做完一项勾一项（提交按提交方式来）
@@ -927,6 +941,9 @@ async function handle(j) {
   const quickPending = () => {
     const edits = calls.filter((c) => (isSource(c, CODE) || isSource(c, PAGE)) && !notApplicable(projectNotesFor(fileOf(c)), '快检|验证'));
     if (!edits.length || SAID_UNVERIFIED.test(lastSaid) || ranAfter(calls.indexOf(edits[edits.length - 1]), VERIFY_CMD)) return false;
+    // 快检正在后台跑：不问"要不要跑快检"
+    const bg = bgAfter(calls.indexOf(edits[edits.length - 1]));
+    if (bg && bgState(bg) === 'running') return false;
     const roots = [...new Set(edits.map((c) => require('../lib/workspace').rootOf(path.dirname(fileOf(c)))))];
     return !roots.every((r) => require('../lib/evidence').commands(r).length > 0);
   };

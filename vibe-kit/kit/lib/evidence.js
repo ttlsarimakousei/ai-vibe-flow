@@ -11,6 +11,9 @@
  *   - 失败的命令不算指纹（本来就不算通过），只数次数。
  * 2026-11-02（#260、#275、#276、#279）：python -c、node -e、pip 安装、npm install、mvn dependency:get，还有 grep "java\|node" 这种参数里带工具名的，不算验证。
  *   以前这些都当验证记，每条都算一遍整个仓库的指纹，壳子里预算用完算一次钩子出错，记下来的"证据"也是假的。
+ * 2026-12-28：放后台跑的命令启动时不算（字段名是 backgroundTaskId，以前认的是 background_task_id，一启动就记成了通过）。
+ *   启动时记下那一刻的代码指纹（recordLaunch，状态文件 bg-verify），跑完、退出码是 0 才转成证据（settle：收工检查、登记自测和审查处理之前结算）；
+ *   跑的时候改了代码，指纹对不上，照旧不算。
  */
 const fs = require('fs');
 const path = require('path');
@@ -103,7 +106,7 @@ function actual(j) {
     root = t;
   }
   const response = j.tool_response || {};
-  if (response.isRunning || response.is_running || response.background_task_id || response.task_id || response.session_id || /(?:running in (?:the )?background|still running|后台运行|任务已启动)/i.test(JSON.stringify(response))) return null;
+  if (response.isRunning || response.is_running || require('./session').backgroundId(response) || response.task_id || response.session_id || /(?:running in (?:the )?background|still running|后台运行|任务已启动)/i.test(JSON.stringify(response))) return null;
   if (!require('./session').VERIFY_CMD.test(command) || /\b(?:echo|printf|write-output|write-host)\s+['"]?(?:测试|Tests|BUILD)/i.test(command)) return null;
   if (!runsVerify(command, name === 'PowerShell', 0)) return null;
   // 版本查询、curl 探一下：证明不了代码对不对，不记
@@ -168,32 +171,102 @@ function kindOf(command) {
   if (/(?<![\w-])(?:compile|validate|tsc|vue-tsc|javac|eslint|lint|build|package|install|assemble|classes|compileJava|typecheck|type-check)(?![\w-])/i.test(command)) return 'compile';
   return 'other';
 }
+/** 退出码是 0、输出里却写着没过的（后面接了管道、脚本吞了退出码） */
+const SAYS_FAILED = /\b(?:BUILD FAILURE|[1-9]\d*\s+(?:tests?\s+)?failed|Tests run:[^\n]*Failures:\s*[1-9])\b/i;
 function recordTool(j, ok) {
-  const S = require('./session'); const a = actual(j); if (!a || !j.tool_use_id) return null;
-  const r = j.tool_response || {}; const out = JSON.stringify(r);
-  ok = ok && !/\b(?:BUILD FAILURE|[1-9]\d*\s+(?:tests?\s+)?failed|Tests run:[^\n]*Failures:\s*[1-9])\b/i.test(out);
+  const a = actual(j); if (!a || !j.tool_use_id) return null;
+  ok = ok && !SAYS_FAILED.test(JSON.stringify(j.tool_response || {}));
   // 失败的不记：本来就不算通过，算指纹（几次 git）白花时间
   if (!ok) { try { require('./usage').bump('evidence.fail'); } catch (e) { /* 数不了就算了 */ } return null; }
+  const recs = rowsOf(j, a);
+  const made = save(recs);
+  if (made.length) { try { require('./usage').bump('evidence.success'); } catch (e) { /* 本机证据仍然有效 */ } }
+  return made[0];
+}
+/** 这条命令要记的几行：现在的代码指纹、环境 */
+function rowsOf(j, a) {
+  const S = require('./session');
   // 壳子根跑、没点子项目的：只算这个会话改过文件的那几个子项目，各记一条（同一条命令记一个 cmd，查的时候要几条都还对）；
   // 会话没改过子项目的（只改了壳子的文档、用 Bash 改的）照旧算壳子加全部子项目的整个指纹（复审 R1）
   const targets = shellTargets(j, a.root);
   const fps = targets ? targets.map((t) => W.fingerprint(t, 'code')) : [W.fingerprint(a.root, 'code')];
   const env = environment(a.root);
   const cmd = W.hash(j.session_id + '|' + j.tool_use_id);
+  return fps.map((fp) => {
+    const rec = { id: targets ? W.hash(cmd + '|' + S.normKey(fp.root)) : cmd, session: j.session_id, root: fp.root, fingerprint: fp.hash, environment: env, command: R.clip(a.command, 2000), kind: a.kind, ok: true, at: Date.now(), durationMs: Math.max(0, Number(j.duration_ms) || 0) };
+    if (targets) { rec.cmd = cmd; rec.parts = fps.length; }
+    return rec;
+  });
+}
+/** 写进证据，已经有的不重复写。返回新写的 */
+function save(recs) {
   const made = [];
-  S.updateState('evidence', (s) => {
+  require('./session').updateState('evidence', (s) => {
     const rows = s.rows || (s.rows = []);
-    for (const fp of fps) {
-      const id = targets ? W.hash(cmd + '|' + S.normKey(fp.root)) : cmd;
-      if (rows.some((x) => x.id === id)) continue;
-      const rec = { id, session: j.session_id, root: fp.root, fingerprint: fp.hash, environment: env, command: R.clip(a.command, 2000), kind: a.kind, ok: !!ok, at: Date.now(), durationMs: Math.max(0, Number(j.duration_ms) || 0) };
-      if (targets) { rec.cmd = cmd; rec.parts = fps.length; }
-      rows.push(rec); made.push(rec);
-    }
+    for (const rec of recs) { if (rows.some((x) => x.id === rec.id)) continue; rows.push(rec); made.push(rec); }
     s.rows = rows.filter((x) => Date.now() - x.at < 14 * 86400000).slice(-300);
   });
-  if (made.length) { try { require('./usage').bump(made[0].ok ? 'evidence.success' : 'evidence.fail'); } catch (e) { /* 本机证据仍然有效 */ } }
-  return made[0];
+  return made;
+}
+/** 这条命令放后台是等得到结果的验证：在跑构建、测试、脚本，不是起服务（一直跑着，等不到它跑完） */
+function isCheck(command, ps, dir) {
+  return require('./session').VERIFY_CMD.test(command) && runsVerify(command, ps, 0) && !require('./guard-process').startsServer(command, ps, dir);
+}
+const LAUNCH_TTL = 86400000;
+/** 放后台跑的验证命令启动了：记下任务号和这一刻的代码指纹，还不算证据。起服务的不记 */
+function recordLaunch(j) {
+  const S = require('./session'); const task = S.backgroundId(j.tool_response);
+  if (!task || !j.tool_use_id || !j.session_id) return null;
+  const a = actual(Object.assign({}, j, { tool_response: {} })); if (!a || !isCheck(a.command, j.tool_name === 'PowerShell', j.cwd)) return null;
+  const row = { task, session: j.session_id, command: R.clip(a.command, 200), kind: a.kind, at: Date.now(), recs: rowsOf(j, a) };
+  S.updateState('bg-verify', (s) => { s.rows = (s.rows || []).filter((x) => Date.now() - x.at < LAUNCH_TTL && x.task !== task).concat(row).slice(-20); });
+  return row;
+}
+/** 输出文件的最后一段。读不了返回 ''（退出码还在，照退出码算） */
+function outputTail(file) {
+  try {
+    const fd = fs.openSync(file, 'r');
+    try { const size = fs.fstatSync(fd).size; const n = Math.min(size, 65536); const b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, size - n); return b.toString('utf8'); } finally { fs.closeSync(fd); }
+  } catch (e) { return ''; }
+}
+/** 后台任务的结局算不算过：退出码是 0、输出末尾没写着没过的（接了管道、脚本吞了退出码）。收工检查和结算都用它 */
+const passed = (end) => !!(end && end.ok) && !SAYS_FAILED.test(outputTail(end.file));
+/**
+ * 放后台跑的验证命令，这个会话的记录里已经有结局的结算：过了的转成证据，别的丢掉。还没跑完的留着。
+ * 按任务号认，不看是哪个会话起的。没有等着的只读一个小文件就返回。返回新写的证据
+ */
+function settle(j) {
+  const S = require('./session');
+  if (!j || !j.transcript_path) return [];
+  const open = S.readState('bg-verify').rows || [];
+  if (!open.length) return [];
+  const ends = S.taskOutcomes(S.tailEntries(j.transcript_path, 3000000));
+  const over = open.filter((x) => ends.has(x.task));
+  if (!over.length) return [];
+  const made = [];
+  for (const x of over) {
+    const end = ends.get(x.task); const at = end.at || Date.now();
+    const got = passed(end) ? save((x.recs || []).map((r) => Object.assign({}, r, { at, bg: true, durationMs: Math.max(0, at - x.at) }))) : [];
+    made.push(...got);
+    try { require('./usage').bump(got.length ? 'evidence.success' : 'evidence.fail'); } catch (e) { /* 数不了就算了 */ }
+  }
+  S.updateState('bg-verify', (s) => { s.rows = (s.rows || []).filter((x) => !over.some((o) => o.task === x.task)); });
+  return made;
+}
+/**
+ * 登记不上时补一句：这个目录下有放后台跑、还没等到结果的编译、测试。没有返回 ''。
+ * 自己这个会话起的，等通知；别的会话起的（关掉重开、/clear、另一个窗口），通知到不了这里，要重跑（复审 R1：以前一律说"不用另起一遍"）。
+ * 是谁起的看环境变量：登记工具由 Bash 起，2.1.259 起那里有会话号；2.1.120 没有，分不清就两种都说
+ */
+function waiting(root) {
+  try {
+    const S = require('./session'); const top = S.normKey(W.rootOf(root)); const sid = String(process.env.CLAUDE_CODE_SESSION_ID || '');
+    const rows = (S.readState('bg-verify').rows || []).filter((x) => Date.now() - x.at < LAUNCH_TTL && (x.recs || []).some((r) => { const k = S.normKey(r.root); return k === top || k.startsWith(top + '/'); }));
+    const list = (xs) => [...new Set(xs.map((x) => x.command))].slice(-3).join('；');
+    const mine = rows.filter((x) => !sid || x.session === sid);
+    if (mine.length) return '（放后台跑的还没收到跑完的通知：' + list(mine) + '。启动不算跑过，等它跑完、退出码是 0 再登记，不用另起一遍' + (mine.some((x) => x.kind === 'other') ? '；它要是一直跑着的服务就不用等，另外真跑一次' : '') + (sid ? '' : '；不是这个会话起的收不到通知，在这里重跑一次') + '）';
+    return rows.length ? '（别的会话放后台跑的 ' + list(rows) + ' 不能拿来登记：这个会话收不到它跑完的通知，在这里重跑一次）' : '';
+  } catch (e) { return ''; }
 }
 /**
  * 在壳子根跑的验证命令记到哪几个仓库（用户 2026-11-17 选的"只算命令点了名的仓库"，#468、#470、#471、#473：
@@ -246,17 +319,20 @@ function current(root, kind) {
 function commands(root, kinds) { return current(root).filter((r) => r.kind !== 'inspection' && (!kinds || kinds.includes(r.kind))).map((r) => r.command); }
 /**
  * commands() 是空的时候说清为什么（#496、#517：只说"还没有本机跑过的验证命令记录"，模型查了半天才知道是环境指纹对不上）。
- * 只看记在这个仓库名下的：代码没变、环境变了；或者都是改代码之前跑的。一条都没有返回 ''
+ * 只看记在这个仓库名下的：代码没变、环境变了；或者都是改代码之前跑的。后面接着说有没有放后台、还没等到结果的。都没有返回 ''
  */
 function staleWhy(root) {
   try {
     const S = require('./session');
     const fp = W.fingerprint(root, 'code');
     const rows = (S.readState('evidence').rows || []).filter((r) => r.ok && r.kind !== 'inspection' && S.normKey(r.root) === S.normKey(fp.root));
-    if (!rows.length) return '';
+    const wait = waiting(root);
+    if (!rows.length) return wait;
     const same = rows.filter((r) => r.fingerprint === fp.hash);
-    if (same.length) return '（' + path.basename(fp.root) + ' 有 ' + same.length + ' 条本机跑过的记录、代码也没变，但跑的时候环境不一样：node 版本、JAVA_HOME，或者 .vibe 下的 db-crud.ini、redis.json、project.md 改过。在现在的环境里重跑一次再登记）';
-    return '（' + path.basename(fp.root) + ' 有 ' + rows.length + ' 条本机跑过的记录，都是代码改动之前跑的：改完要重跑再登记）';
+    if (same.length) return '（' + path.basename(fp.root) + ' 有 ' + same.length + ' 条本机跑过的记录、代码也没变，但跑的时候环境不一样：node 版本、JAVA_HOME，或者 .vibe 下的 db-crud.ini、redis.json、project.md 改过。在现在的环境里重跑一次再登记）' + wait;
+    // 放后台跑的按启动那一刻的代码算：跑的时候它自己生成了算进指纹的文件，再放后台跑还是对不上，要在前台跑（前台是跑完才算）
+    const late = rows[rows.length - 1].bg ? '。最近一条是放后台跑的，按启动时的代码算，跑的时候有文件变了（它自己生成的也算）就对不上：在前台重跑' : '';
+    return '（' + path.basename(fp.root) + ' 有 ' + rows.length + ' 条本机跑过的记录，都是代码改动之前跑的：改完要重跑再登记' + late + '）' + wait;
   } catch (e) { return ''; }
 }
-module.exports = { environment, actual, recordTool, current, commands, staleWhy, kindOf, onlyTemp };
+module.exports = { environment, actual, recordTool, recordLaunch, isCheck, passed, settle, waiting, current, commands, staleWhy, kindOf, onlyTemp };

@@ -285,6 +285,15 @@ add('收工：改了、验了、没提交', 'verify-gate', (kit) => {
 });
 add('收工：改了页面没看', 'verify-gate', stop((p) => [H.tr.user('改页面'), H.tr.ran('Edit', { file_path: path.join(p, 'web/src/views/Order.vue'), old_string: 'a', new_string: 'b' }, 'ok'), H.tr.say('做完了')]), /probe-run\.js[\s\S]*断言通过/, V1012);
 add('收工：说了没验证', 'verify-gate', stop((p) => [H.tr.user('改一下'), H.tr.ran('Edit', { file_path: A(p), old_string: 'a', new_string: 'b' }, 'ok'), H.tr.say('改好了，没验证：本机没有 JDK')], { last_assistant_message: '改好了，没验证：本机没有 JDK' }));
+// 下一版有意改的（2026-12-28）：放后台跑的快检，启动不算跑过
+add('收工：快检放后台还没跑完', 'verify-gate', (kit) => {
+  const id = 'toolu_diff_bg'; const command = 'mvn -q -o compile'; const input = { command, run_in_background: true };
+  const text = 'Command running in background with ID: bdiff0001. Output is being written to: C:\\x\\bdiff0001.output';
+  const r = stop((p) => [H.tr.user('改一下'), H.tr.ran('Edit', { file_path: A(p), old_string: 'a', new_string: 'b' }, 'ok'), H.tr.call('Bash', input, id), Object.assign(H.tr.result(id, text), { toolUseResult: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'bdiff0001' } }), H.tr.say('做完了')])(kit);
+  r.j.session_id = 'sess-diff-bg'; H.inFlow(kit, 'sess-diff-bg', []);
+  fs.appendFileSync(A(r.proj), '// 改过\n');
+  return r;
+}, /放后台跑的 `mvn -q -o compile` 还没跑完，启动不算跑过/, NEXT, { autoMode: true, autoVerify: true });
 add('收工：最后一项打了勾、没审', 'verify-gate', (kit) => {
   const r = stop((p) => [H.tr.user('做完 1.2'), H.tr.ran('Bash', { command: 'mvn -q -o compile' }, 'BUILD SUCCESS'), H.tr.ran('Edit', { file_path: path.join(p, 'openspec/changes/add-export/tasks.md'), old_string: '- [ ] 1.2', new_string: '- [x] 1.2' }, 'ok'), H.tr.say('做完了')])(kit);
   const t = path.join(r.proj, 'openspec/changes/add-export/tasks.md');

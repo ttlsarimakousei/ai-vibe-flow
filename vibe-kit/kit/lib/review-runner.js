@@ -878,7 +878,7 @@ function resolve(opts) {
   if (report.id !== r.key || !Array.isArray(report.issues)) throw new Error('审查报告不属于当前完整记录');
   if (decisions.findings.length !== report.issues.length || new Set(decisions.findings.map((x) => x.id)).size !== report.issues.length || decisions.findings.some((x) => !report.issues.some((i) => i.id === x.id))) throw new Error('处理记录必须恰好对应报告中的意见');
   // 改文档不用跑编译（窗口里见过：为了登记提案的修改先跑基线编译）；代码照旧要有复验证据
-  if (kind === 'code' && decisions.findings.some((x) => x.action === 'fixed') && !provedIn(opts.cwd || process.cwd(), change)) throw new Error(NO_EVIDENCE);
+  if (kind === 'code' && decisions.findings.some((x) => x.action === 'fixed') && !provedIn(opts.cwd || process.cwd(), change)) throw new Error(NO_EVIDENCE + require('./evidence').waiting(opts.cwd || process.cwd()));
   // 只有 P1、P2 修了才要复审；P3 顺手改了不再审（问题表第 37 条）
   // P3 修了不复审；"复用和简化"的清理建议（kind 清理）例外：改了代码、要复审改过的地方（第 93 条，仓库主人选的"改了进复审"）
   const refix = decisions.findings.some((x) => { if (x.action !== 'fixed') return false; const iss = report.issues.find((i) => i.id === x.id) || {}; return !/^P3$/i.test(String(iss.severity || '')) || Sc.isCleanup(iss); });
@@ -916,7 +916,7 @@ function resolvePlain(opts) {
   for (const issue of report.issues || []) { const d = decisions.findings.find((x) => x.id === issue.id); if (!d || !['fixed', 'rejected', 'accepted'].includes(d.action) || typeof d.reason !== 'string' || d.reason.trim().length < 10) throw new Error('每条意见都要对应处理动作和可核对依据：' + issue.id); }
   if (decisions.findings.length !== (report.issues || []).length || new Set(decisions.findings.map((x) => x.id)).size !== decisions.findings.length || decisions.findings.some((x) => !(report.issues || []).some((i) => i.id === x.id))) throw new Error('处理记录必须恰好对应报告中的意见');
   const fixed = decisions.findings.some((x) => x.action === 'fixed');
-  if (fixed && !provedIn(cwd, null)) throw new Error(NO_EVIDENCE);
+  if (fixed && !provedIn(cwd, null)) throw new Error(NO_EVIDENCE + require('./evidence').waiting(cwd));
   if (!fixed && W.fingerprint(cwd, 'code').hash !== report.fingerprint) throw new Error('输入在审查后变化；仅驳回或接受的记录不能批准新版，需要补审');
   report.decisions = decisions.findings.map((x) => ({ id: x.id, action: x.action, reason: R.clip(x.reason, 1000) }));
   try { Sc.noteDecisions(store, file, report.decisions); Sc.logDecisions(path.dirname(file), 'code', report.decisions); } catch (e) { /* 记不了不影响登记 */ }
