@@ -498,9 +498,14 @@ async function handle(j) {
   // 全自动模式只在走 OpenSpec 流程时算开着：这句话算不算，在这里定。不算的话下面都照有人在的样子来。
   // 开关关着也定、也记：这一轮做到一半才在配置页打开全自动的，别的钩子照这一轮开头定的算
   cfg.autoSwitch = cfg.autoApply || cfg.autoRequirements;
+  // 这句话可能把自动开了、关了（说开工、说停、/vk-resume 接回）：重读开关，autoSwitch 一起重算，它不在 readConfig 里。
+  // 以前只重读、没重算：说"开工"时自动已经开了，还告诉用户"全自动模式关着，先 Ask"，也不提醒存检查点（全量审核 B1、B2）
+  const reread = () => { Object.assign(cfg, readConfig(j)); cfg.autoSwitch = cfg.autoApply || cfg.autoRequirements; };
   // 上一轮在不在流程里（装这一版之前就开着的会话先照以前的算法接过来，和 decideFlow 里一样）：数"进流程"、定要不要拉代码用
   let resumed2 = null;
   if (!note) { try { resumed2 = resumeTask(j); } catch (e) { try { require('../lib/feedback.js').recordHookError('task-anchor /vk-resume', j, e); } catch (e2) { /* 记不了 */ } } }
+  // 接回时恢复了自动的也要重读：不然下面 noteAuto 按旧的开关把大任务记成关着，再死机一次就接不回自动了
+  if (resumed2) reread();
   let prevOn = false;
   try { let st = flowState(j); if (st.at === undefined && cfg.autoSwitch) st = flowAdopt(j); prevOn = !!st.on; } catch (e) { prevOn = false; }
   let on = false;
@@ -514,7 +519,7 @@ async function handle(j) {
   let stopped = false;
   if (!note && on && autoSaid !== 'off') {
     try { if (HALT.test(String(j.prompt || '').trim()) && !KEEP_GOING.test(String(j.prompt || '').trim())) stopped = require('../lib/auto-run').stopByUser(j, '用户说停：' + String(j.prompt || '').slice(0, 80)); } catch (e) { stopped = false; }
-    if (stopped) Object.assign(cfg, readConfig(j));
+    if (stopped) reread();
   }
   // 用户让开工、接着做，自动关着（选了不实施、说过停、没问就让开工的）：直接开自动（2026-11-18 实施一律自动，替代第 86 条的"先问一次自动还是人工"）
   let askNow = '';
@@ -530,7 +535,7 @@ async function handle(j) {
       }
     } catch (e) { askNow = ''; }
     // 上面开了自动：cfg 是开之前读的，按新的开关算（不然 noteAuto 又把大任务记成关着）
-    if (askNow) Object.assign(cfg, readConfig(j));
+    if (askNow) reread();
   }
   // 全自动只在做任务那一段（apply）算开着；写提案那一段用户在
   cfg.autoMode = require('../lib/session').flowView(j).effective;
