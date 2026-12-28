@@ -151,6 +151,11 @@ node dev/pack.js
 | `test-no-leftovers.js [旧套件目录]` | 删干净了没有：扫已删的名字（留着的进白名单，写理由和能删的条件）、session.js 没人用的导出、假用户目录真装一遍。`dev/pack.js` 打包前也跑 |
 | `prune-deps.js [--check]` | 删随包依赖里运行时用不到的文件（类型声明、TS 源码、source map、包根目录的 README 和更新记录、`playwright-core/lib/vite`）。升级依赖后跑；`pack.js` 打包前查 |
 | `probes/cc-background.js <版本> [stop\|agent]` | 探测：放后台、前台超时被挪到后台的命令，钩子拿到什么字段，跑完了会话记录里记什么通知。`stop`：用 TaskStop 停掉、用 TaskOutput 取结果的还来不来通知；`agent`：子代理里放后台的，通知记在哪份记录里 |
+| `probes/cc-own-node.js <版本> [ask]` | 探测：钩子命令写成 node.exe 的完整路径跑不跑得起来、电脑上没有 node 时呢；updatedInput 改写以后 PostToolUse 和会话记录里是哪条。`ask`：交互界面里要确认的命令能不能同时改写 |
+| `test-own-node.js [旧套件目录]` | 套件自带的 Node：改写和还原、装和装不了的几种情况（校验值不对、跑不起来、加密软件读出来不一样）、没装 Node 的电脑、起不来的退路、开关、卸载、双击的批处理 |
+| `test-feedback1228.js [旧套件目录]` | 2026-12-28 第二批：网关等多久、敲过 /autocompact 的压缩线、OpenSpec 2.x 的命令和技能 |
+| `e2e-own-node.js <claude.exe> [标签]` | 端到端：电脑上没装 Node，用带官方 Node 包、真 OpenSpec 的安装包装上，真的 Claude Code 里跑套件的工具、openspec、/opsx:propose |
+| `fetch-node.js [版本号]` | 下载自带的 Node（官方包，按校验值核对，放 `dev/.cache/node/`）；带版本号就是换版本。`pack.js` 打包时用 |
 | `probes/cc-vk-config.js` | 探测：敲 /vk-config 发不发模型请求、屏幕上有没有地址 |
 | `probes/review-timing.js [--days N] [--anon] [--all-agents]` | 诊断（第 64、71 条）：单个文件，拷到内网直接跑，不用装套件、不发请求。读会话记录，算审查子代理的请求数、每个请求等多久、读了什么、读没读到范围外，主会话的请求花在哪、钩子拦了几次、送了多少字。报告只有路径、次数、时间，没有文件内容和命令参数 |
 | `probes/review-effort.js [--model 名字] [--times N]` | 内网对比（第 71 条）：同一段代码按默认、low、medium、high、关掉思考各审几次，看网关认不认 effort。单个文件，会发真请求，不读项目、不留会话记录、关掉钩子 |

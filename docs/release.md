@@ -70,7 +70,20 @@ npm install --prefix vibe-kit/kit/openspec @fission-ai/openspec@<版本号> --om
 然后跑 `node dev/prune-deps.js`（删依赖里运行时用不到的类型声明、source map、README 和 `playwright-core/lib/vite`，不跑 `pack.js` 不打包），把 `vibe-kit/kit/openspec/package.json` 里的版本钉成确切的版本号（不留 `^`），重新生成依赖清单（`node dev/pack.js --check-only`，和升级一起提交 `vibe-kit/kit/deps.json`），核对三件事：
 - 新版要求的 Node 版本（`node_modules/@fission-ai/openspec/package.json` 的 `engines`，清单里组件的 `node`）。比以前高的，在《更新说明》里写明：Node 不够的电脑会退回用自己装的，安装器照清单说。依赖里有包要求比它高的，`pack.js` 不打包，先确认那个版本上能不能用，再在 `kit/lib/deps.js` 的 `COMPONENTS` 里写明 `node`。
 - 在临时目录里用新版建一个变更、写好四份产物，拿 1.2.0 跑 `list`、`status`、`validate`、`archive`，确认同事的旧版还认（做法见 2026-10-17 的记录：`.vibe/tmp/openspec-probe` 里的探测脚本思路）。
-- 新版生成的命令里调用命令行的写法没变（`openspec <子命令>` 开头），`lib/openspec.js` 的改写还能认出来。
+- 新版的技能里调用命令行的写法没变（`openspec <子命令>` 开头），`lib/openspec.js` 的改写还能认出来；技能的名字没变，`COMMANDS` 里 `/opsx:*` 对得上（`dev/test-feedback1228.js` 查）。
+- 2.0 起要 Node 22.20 以上，由自带的 Node 顶着；要求再高的，先升自带的 Node。
+
+## 升级自带的 Node（要升的时候）
+
+```bash
+node dev/fetch-node.js <版本号>
+```
+
+它到 nodejs.org 查这一版的校验值，改写 `vibe-kit/kit/node/node.json`，下载到 `dev/.cache/node/`。同一个大版本里有安全更新时升；每升一次，同事的电脑多下 36 MB，没必要的不升。换大版本之前先看它还支不支持 Windows 10、要不要 64 位（`BUILDING.md` 的平台表），OpenSpec、playwright-core 要求的版本够不够。升完跑 `node dev/test-own-node.js`。
+
+打包的电脑上没下过的先跑 `node dev/fetch-node.js`，没有它 `pack.js` 不打包。
+
+退回没有自带 Node 的版本（20261203.2358 及更早）：钩子又登记成 `node …`。这一版起更新器会查：电脑上没装 Node 的不跟着退，说清原因；装了的照常退。
 
 ## 打包
 
@@ -105,7 +118,7 @@ node dev/stamp-and-pack.js
 3. 能复现的先在旧版上复现（拿 `dev/baseline/` 里的上一版跑同样的输入），再改，再加测试。
 4. 修了的在《更新说明.md》里写"修了 #编号"。
 
-升级自带的 OpenSpec 时，核对 `kit/openspec/.../workflows/explore.js` 里"决定留在对话里、写文件前确认"那两句还在：`lib/openspec.js` 的 `KIT_EXPLORE_RULE` 是冲着它们写的。
+升级自带的 OpenSpec 时，`lib/openspec.js` 的 `KIT_EXPLORE_RULE` 冲着探索技能里"决定留在对话里、写文件前先问"那两句写的，两句还在不在由 `dev/test-feedback1228.js` 查。
 
 ## 这一版马上装（不等尝鲜组）
 

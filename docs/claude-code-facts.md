@@ -291,6 +291,18 @@ npm 上最新是 2.1.289（2026-10-03）。下面这些来自官方的 CHANGELOG
 - 没实测：`/clear` 之后，以前放后台的那条通知落不落在新会话的记录里。
 - **来消息时被挪到后台**（2.1.358 交互界面实测，`-p` 里不会）：跑了一分钟以上的命令碰上子代理交结果，`sleep` 开头的命令跑着时用户说话。PostToolUse 照样是空的"成功"加 `backgroundTaskId`，再多 `backgroundedToDeliverMessage`、`backgroundedForAgentReport`；给模型的文字是 `Command was moved to the background (ID: …) so that a message that arrived while it was running can reach you`。`sleep` 开头的命令超时，2.1.289 是结束掉、报 143，2.1.358 是挪到后台。
 
+## 自带 Node、改写命令（2026-12-28 实测）
+
+`dev/probes/cc-own-node.js` 在 2.1.120、2.1.259、2.1.289、2.1.358 上实测，四版一样：
+
+- 钩子的 `command` 写成带引号的 node.exe 完整路径，路径里有空格、中文，跑得起来；PATH 里没有 node 也行。
+- 装了 Git for Windows 的电脑上钩子的命令是用 Git Bash 跑的：`shopt -s execfail; exec "A" "x.js"; exec node "x.js"` 这种 bash 写法四版都认。A 不在、不让执行时接着跑后一条；和单独一条比不多花时间（这台电脑上中位数都是 238 毫秒，写成 `A x.js || node x.js` 要多 38 毫秒）。
+- 没有 Git Bash 的电脑上用 PowerShell 跑（更新日志 2.1.120；2.1.299 起这种电脑上 PreToolUse 钩子报错会把那次调用拦下）。这台电脑的 Git 在默认位置，藏不掉，拿钩子的 `"shell": "powershell"` 测：上面那种 bash 写法**一个钩子都不跑，也不报错**；路径不带引号的 `C:/…/node.exe "x.js"` 两种 shell 都行，路径里有中文也行；`node "x.js"` 也都行。
+- PreToolUse 用 `updatedInput` 改写命令以后：PostToolUse 的 `tool_input` 是**改写后**的，会话记录里的 `tool_use` 是**原来**的。
+- PreToolUse 回 `ask` 同时带 `updatedInput`（交互界面）：确认框和 PermissionRequest 里显示的、点了允许以后执行的，都是改写后的命令。
+- `claude -p --settings <文件>` 里的 `env` 压得过用户 settings.json 的 `env`。
+- 后台起的进程（`detached`）没有控制台：它再起一个控制台程序（`ping`、`timeout`），桌面上会弹出一个终端窗口；`powershell.exe -Command` 在这种进程里直接退出、什么都不做。只用 cmd 自己的命令没事。
+
 ## 2.1.358 上实测的（2026-12-28，对照 2.1.289）
 
 内网在用 2.1.316，准备升到 2.1.358。测法：`dev/probes/` 里的脚本，真的 `claude.exe` 加假网关、假用户目录，环境变量照内网装机手册（`ANTHROPIC_AUTH_TOKEN`、自定义的 `ANTHROPIC_BASE_URL`、关掉非必要流量和遥测），2.1.358 和 2.1.289 各跑一遍。**2.1.316 本机没有，没直接测**；括号里的版本号来自更新日志，说的是从哪一版开始变的。真的内网网关、私有模型没连。

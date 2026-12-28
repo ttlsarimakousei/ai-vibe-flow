@@ -752,6 +752,14 @@ K3 M08（2026-11-01，docs/feedback-20261101.md）：编译、测试失败时只
 - #523、#524 git status 慢，add 和 commit 串在一条里也读得出
 - #525—#528 少起几条 git，都进用时明细，结果不变
 
+### test-feedback1228.js
+
+2026-12-28 第二批（docs/feedback-20261228-2.md）：升 Claude Code 2.1.358 要改的，和自带的 OpenSpec 升到 2.x
+
+- 网关迟迟不回：主会话最多等 30 分钟，不在 5 分钟时断开重发
+- 压缩线：敲过 /autocompact 的
+- 自带的 OpenSpec 2.x：/opsx:* 由套件生成
+
 ### test-fixes-1031.js
 
 10-30 那一批 E、F、G、H、I、J 批里的零散修复（docs/feedback-20261030.md），一项一节：
@@ -936,6 +944,19 @@ MCP 工具的令牌保护（第 48 条，硬规矩第 6 条只能收紧）：不
 ### test-optimization-runtime.js
 
 就绪、实际地址、恢复包、会话冲突与一次调用缓存的边界反例。全部在假用户目录；不访问真实数据库和 IDEA。
+
+### test-own-node.js
+
+套件自带的 Node（2026-12-28，仓库主人定的"套件全用自带的"，lib/own-node.js、docs/feedback-20261228-2.md）
+
+- 改写：只换跑套件脚本的 node
+- 提交检查：和别的改写、要确认的一起
+- 钩子收到改写后的：当成 node …
+- 安装
+- 装不了、不能用的
+- 开关
+- 换版本、卸载
+- 双击安装的批处理：没装 Node 的电脑，目录名带中文和空格
 
 ### test-page-0929.js
 

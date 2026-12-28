@@ -36,6 +36,7 @@
 | `vibe-kit/kit/tools/` | 给模型和用户在命令行用的工具（问题反馈、经验规则、起服务、溯源……） |
 | `vibe-kit/kit/page/` | 看页面的执行器（`playwright-core` 脚本，用系统 Edge）。`node_modules/` 是有意带进仓库的：内网离线，装不了依赖；运行时用不到的文件 `dev/prune-deps.js` 删掉了，升级后再跑一次 |
 | `vibe-kit/kit/openspec/` | 套件自带的 OpenSpec（2026-10-17 集成，打包时的最新版）。`node_modules/` 同样有意带进仓库；怎么用上、怎么降级见 `kit/lib/openspec.js`，升级见 docs/release.md |
+| `vibe-kit/kit/node/` | 套件自带的 Node（2026-12-28）：仓库里只有 `node.json`（版本、校验值），36 MB 的官方包打包时由 `dev/fetch-node.js` 下载核对；怎么用上见 `kit/lib/own-node.js`，升级见 docs/release.md |
 | `vibe-kit/kit/statusline.js` | 状态栏 |
 | `vibe-kit/kit/ui/` | 配置页 `ui.html` 和它的后端 `kit-api.js`、`kit-worker.js`；起它的是 `kit/lib/config-page.js` |
 | `vibe-kit/claude/` | 装进 `~/.claude` 的给模型看的东西：全局约定模板 `CLAUDE.md`、规范 `rules/`、技能 `skills/`、斜杠命令 `commands/` |

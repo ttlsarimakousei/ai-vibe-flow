@@ -41,7 +41,9 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 | `auto-run.js` | 自动实施这一趟（第 85—87 条，2026-11-12）：用户说停关自动（`stopByUser`）、全部通过套件关自动（`finish`，verify-gate 调）、任务都做完了审查或自测催够了没动也关（`giveUp`，第 88 条，20261113 这一版起）、实施一律自动（2026-11-18，替代"先问自动还是人工"）：用户说开工、说过停又说继续直接开（`autoOn`，task-anchor 调），套件自己关了之后用户报问题改代码时直接重开（`autoOnEdit`，pre-edit 调，按 `autoFix`、`fixAskTurn` 判断，关自动的那一轮不重开）；表外 change 的自测记录 `state/change-selftest.json`（跨会话） |
 | `plan-link.js` | 哪些 change 可能是一件事（第 61、62 条）：名字前缀、文档互相提到、任务改同一批文件。只给线索，问过的记在 `state/plan-link.json` |
 | `flow-policy.js` | 两阶段资格、审查点（`points` 必审：整套文档 `tasks`、整个 change `change`；`reviewable` 加上用户点名才审的单份文档和组）、轮数与关联指纹、人工 Ask 去重、定稿后的 apply 衔接 |
-| `openspec.js` | 套件自带的 OpenSpec（`kit/openspec/`，2026-10-17 集成）：能不能用（Node 版本）、把命令里的 `openspec` 改成调用自带的那份、项目没初始化时 `init --tools none`、安装时生成用户级 `/opsx:*` 命令和技能 |
+| `own-node.js` | 套件自带的 Node（2026-12-28）：装（从安装包的官方 zip 里解出 node.exe、按校验值核对、真的跑一次、和电脑上的 Node 读到的源码比一遍）、现在用哪个、钩子登记的命令怎么写、把命令里 `node <套件的脚本>` 换成自带的（`rewrite`）、把 PostToolUse 收到的还原回来（`normalize`）、卸载。不依赖 session |
+| `command-rewrite.js` | 只改写"命令开头"的那个程序名（2026-12-28 从 openspec.js 抽出来）：`openspec.js` 和 `own-node.js` 各给一个认什么的函数 |
+| `openspec.js` | 套件自带的 OpenSpec（`kit/openspec/`，2026-10-17 集成，2026-12-28 升到 2.x）：能不能用（Node 版本）、把命令里的 `openspec` 改成调用自带的那份、项目没初始化时 `init --tools none`、安装时生成用户级的 `openspec-*` 技能，再照技能正文生成 `/opsx:*` 命令（`COMMANDS`、`commandFrom`） |
 | `feedback.js` | 问题反馈的记录（`~/.claude/vibe-kit/feedback/`），拦截编号和通行证，拦得最多的规矩、放行记录、开关改动记录 |
 | `report.js` | 全自动模式的报告 |
 | `auto-decisions.js` | 到点替用户定的事（2026-11-20，问题表第 94 条）：`ask-timeout` 收掉提问框、确认框时记一件进启动目录的 `.vibe/auto-decisions.json`（属于哪个大任务、哪些变更，还是不走 OpenSpec 的）；提问框它定了什么由 `tools/decided.js` 补；`verify-gate` 收工时 `takeDue`：大任务 `phaseOf` 到 selftest 以后、变更任务勾完、不走 OpenSpec 的随时，列过记 shown，清单写 `.vibe/reports/替你定的事-<时间>.md` |
@@ -178,9 +180,24 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 
 下午清单补充：提案审查按 design 的 Context、现状、背景章节区分探索依据和实际文件材料。章节全文仍送审，探索路径列入结果 `contextOnly`；同一行明确“审查材料：”和随变更交付的 assets/references 文本仍读取。其它章节沿用当前引用，代码模式不缩小范围。`materialInputs` 保存实际读取的变更内 assets/references 文件、根目录和内容哈希，`proposalReviewed` 核对路径边界和内容，防止材料变了仍借旧结论；实施源码变化仍由代码审查核对，新审查清除旧材料记录。诊断与材料脱敏支持 JSON 字面值及转义引号。
 
+## 自带的 Node（2026-12-28）
+
+仓库主人定的"套件全用自带的，不使用宿主机器的"。钩子、状态栏、工具、配置页、自动更新、OpenSpec、看页面都用它；项目自己的 `npm`、`node` 用电脑上装的，套件不碰 PATH。代码在 `kit/lib/own-node.js`。
+
+- **从哪来**：官方的 `node-v<版本>-win-x64.zip`，36 MB，不进 GitHub 仓库。`kit/node/node.json` 记版本和校验值，`dev/fetch-node.js` 下载到 `dev/.cache/node/`，`dev/pack.js` 打包时核对后放进安装包、打完拿走。一直用官方原样的包：字节不变，内网 GitLab 上换套件版本时同事不用再下一遍。
+- **装在哪**：`~/.claude/vibe-kit/node/v<版本>/node.exe`，按版本分目录（正在跑的 node.exe 在 Windows 上换不掉），`current.json` 记现在用哪个。换版本后旧的留一周：换之前开着的会话登记的还是旧路径。
+- **装的时候查三样**：校验值；真的跑一次（杀毒软件不让跑、32 位系统）；拿最近用过的项目里几个源码文件，和电脑上原来那份 Node（没有就和 git）读到的比，不一样就是公司的加密软件不认它，编码检查会全乱。哪样不过都不用它，钩子照旧登记成 `node …`。
+- **钩子、状态栏**：登记成 `shopt -s execfail; exec "<自带的>" "<脚本>"; exec node "<脚本>"`。自带的没了、不让执行，接着用电脑上的；不多起进程，实测不多花时间。这是 bash 的写法：电脑上没有 Git Bash 时 Claude Code 用 PowerShell 跑钩子，那样一个都跑不起来，所以安装器查一下（`gitBash`），没有就登记成两种 shell 都认的 `C:/…/node.exe "<脚本>"`，没有退路。
+- **模型敲的命令**：约定、技能里照旧写 `node "$HOME/.claude/vibe-kit/tools/…"`，`guard-commit` 最后一步（`useOwnNode`）用 updatedInput 换成自带的。拦下的不换，要用户点一下的一起换。
+- **钩子收到的**：PostToolUse 给的是改写后的命令，会话记录里是原来的。`session-out.js` 的 `cli` 收到就还原成 `node …`，后面所有认命令的正则都不用改。加新的判断时照 `node …` 写。
+- **OpenSpec、看页面够不够新**：按 `own-node.version()` 算，不按正在跑的进程。
+- **验证证据的环境**：用自带的时，记的是电脑上那个 node.exe 的位置、大小、时间（测试是拿它跑的），不是自带的版本。
+- **开关** `ownNode`：关掉在 `--sync` 时生效（`applySwitch` 写进 current.json）；电脑上没有 18 以上的 Node 时关不掉。
+- **测试**：`H.makeHome`、`H.makePackage` 里没有自带的 Node，钩子用跑测试的那个，别的测试不受影响。测它的是 `dev/test-own-node.js`。
+
 ## 自带的 OpenSpec 和提交方式（2026-10-17）
 
-**自带的 OpenSpec**：安装包里带一份 OpenSpec（`kit/openspec/node_modules`，打包时的最新版）。安装器用它生成 `/opsx:explore、propose、new、continue、apply、verify、archive`（1.14.3 还会带上 `sync`）的命令和技能，装成用户级，清单 `installed.json` 的 `openspec` 记着装了哪些文件，卸载、换版本时按它收回。guard-commit 的 `handle` 先跑原有的全部检查（`check`），拦下、要问的照旧；放行的命令里以 `openspec` 开头的段，用 PreToolUse 的 `updatedInput` 改成 `node "<自带的 openspec.js>"`，项目还没有 `openspec/` 的先 `init --tools none`。Node 低于它要求的版本时 `usable()` 为假：不生成命令、不改写，用同事自己装的。使用统计由 settings.fragment.json 的 `OPENSPEC_TELEMETRY=0` 关掉。
+**自带的 OpenSpec**：安装包里带一份 OpenSpec（`kit/openspec/node_modules`，打包时的最新版）。安装器用它生成 `/opsx:explore、propose、new、continue、apply、verify、archive`（1.14.3 还会带上 `sync`）的命令和技能，装成用户级，清单 `installed.json` 的 `openspec` 记着装了哪些文件，卸载、换版本时按它收回。guard-commit 的 `handle` 先跑原有的全部检查（`check`），拦下、要问的照旧；放行的命令里以 `openspec` 开头的段，用 PreToolUse 的 `updatedInput` 改成 `node "<自带的 openspec.js>"`，项目还没有 `openspec/` 的先 `init --tools none`。Node 低于它要求的版本时 `usable()` 为假：不生成命令、不改写，用同事自己装的。使用统计由 settings.fragment.json 的 `OPENSPEC_TELEMETRY=0` 关掉。 2026-12-28 升到 2.4.2：2.0 起它自己不生成 `/opsx:*` 了，安装器跑 `init --tools claude --scope project` 拿到技能，照技能正文生成这八个命令，参考文件写全路径；总入口技能 `openspec` 不装（流程的门认的是具体技能）。
 
 **提交方式** `commitMode`（关 / 询问 / 自动，默认关，`session.commitModeOf`）替代以前的 `autoCommit`（只管 Apply 自动）和 `plainCommit`（不走 OpenSpec 的改动），人工和自动都用。guard-commit 的 `consentIssue` 管能不能提交：关——用户说了才提交；询问——用户在就让它问、自动模式下用户不在就不提交并记进报告；自动——做完一件完整的事（新勾完任务、审查修复收尾、需求文档四份定稿）才提交。verify-gate 收工时按同样三档提醒；需求文档四份都写完才提醒提交。
 

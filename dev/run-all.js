@@ -54,6 +54,7 @@ suites.unshift(['11-18 议题 #484—#489（审查材料、临时目录证据、
 suites.unshift(['第 92—94 条 探索多角度讨论、复用和简化、到点替你定的事', 'test-feedback1120.js', []]);
 suites.unshift(['11-21 全量审核：坏锁、钩子出错记反馈、载入崩时 push 确认、查库副作用函数', 'test-feedback1121.js', []]);
 suites.unshift(['12-28 放后台跑的验证命令启动不算跑过', 'test-background.js', []]);
+suites.unshift(['12-28 自带的 Node', 'test-own-node.js', []], ['12-28 第二批：2.1.358、OpenSpec 2.x', 'test-feedback1228.js', []]);
 suites.unshift(['12-03 议题 #523—#529（普通任务没人答不扩大范围、提交检查的 git）', 'test-feedback1203.js', []]);
 suites.unshift(['12-02 议题 #490—#522（读令牌正则、到点替定的自测、开工原因、审查决定的变量、证据指纹）', 'test-feedback1202.js', []]);
 suites.unshift(['第 85—87 条 需求一次写完强制审修、自动只管实施', 'test-auto-1112.js', []], ['第 77—84 条 审查范围、死机、多 change 回改', 'test-feedback1111.js', []], ['第 76 条 中途改需求', 'test-feedback1110.js', []], ['第 75 条 启动和账号', 'test-feedback1109-login.js', []], ['20261109 钩子', 'test-feedback1109-hooks.js', []], ['20261109 审查', 'test-feedback1109-review.js', []], ['审查 claude -p', 'test-review-cli.js', []], ['第 59—63 条', 'test-feedback1105.js', []], ['审查时机', 'test-review-timing.js', []], ['大任务', 'test-big-task.js', []], ['进流程和流程状态', 'test-flow-entry.js', []], ['接回 /vk-resume', 'test-vk-resume.js', []], ['一个大任务多个 change', 'test-multi-change.js', []], ['审查全部用子代理', 'test-review-flow.js', []], ['收回模型路由', 'test-router-retire.js', []], ['配置页用时才起', 'test-config-page.js', []], ['MCP 工具的令牌保护', 'test-guard-mcp.js', []], ['状态栏步骤条', 'test-statusline-bar.js', []], ['删干净了没有', 'test-no-leftovers.js', []], ['历史 plan.md 和切 change', 'test-old-plan.js', []]);
@@ -68,6 +69,7 @@ for (const c of claudes) for (const m of ['auto', 'manual']) suites.push(['端�
 // 端到端几个版本同时跑：假 GitLab、假 redis 的端口每个版本错开 100（以前都传同一个，同时跑会抢端口，2026-10-18 实测）
 claudes.forEach((c, i) => suites.push(['端到端（更新、令牌）' + path.basename(path.resolve(c, '../../../../..')), 'e2e-update.js', [c, path.basename(path.resolve(c, '../../../../..')), String(18748 + 100 * i)]]));
 for (const c of claudes) suites.push(['端到端（全自动）' + path.basename(path.resolve(c, '../../../../..')), 'e2e-auto-0929.js', [c, path.basename(path.resolve(c, '../../../../..'))]]);
+for (const c of claudes) suites.push(['端到端（自带的 Node）' + path.basename(path.resolve(c, '../../../../..')), 'e2e-own-node.js', [c, path.basename(path.resolve(c, '../../../../..'))]]);
 for (const c of claudes) suites.push(['端到端（审查）' + path.basename(path.resolve(c, '../../../../..')), 'e2e-review.js', [c]]);
 // 不给 --rt 的话查库那几项不测（第三个参数给一个不存在的目录）
 claudes.forEach((c, i) => suites.push(['端到端（0930）' + path.basename(path.resolve(c, '../../../../..')), 'e2e-0930.js', [c, path.basename(path.resolve(c, '../../../../..')), rt || path.join(__dirname, '没有运行环境'), String(18765 + 100 * i)]]));
