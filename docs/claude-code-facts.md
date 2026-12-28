@@ -297,8 +297,8 @@ npm 上最新是 2.1.289（2026-10-03）。下面这些来自官方的 CHANGELOG
 - 在后台的，当场就触发 PostToolUse，不是 PostToolUseFailure。`tool_response` 是 `{"stdout":"","stderr":"","interrupted":false,…,"backgroundTaskId":"…"}`，**两版的字段名都是 `backgroundTaskId`**，没有 `background_task_id`。超时挪走的多 `timedOutAfterMs`。2.1.358 都多 `backgroundOutputPath`，来消息挪走的再多 `backgroundedToDeliverMessage: true`、`backgroundedForAgentReport: true`。
 - 给模型的结果没标出错，文字有三种：`Command running in background with ID: …`、`Command did not complete within its 5s timeout and was moved to the background (ID: …)`、`Command was moved to the background (ID: …) so that a message that arrived while it was running can reach you; …`。
 - 真的结果在后来那条 `<task-notification>` 里：`<tool-use-id>` 是原来那次调用的 id，`<status>failed</status>`，`<summary>` 写着退出码。
-- 套件 20261203.2358 把表里在后台的每一种都记成"测试通过"。
-- `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`（在 2.1.358 上试的，更新日志也写了用它避开）：Bash 没有 `run_in_background` 参数，超时报 `Exit code 143`，来消息不挪；代价是子代理改成前台跑，主会话等着它。
+- 套件 20261203.2358 把表里在后台的每一种都记成"测试通过"：超时、用户说话两种是装着真套件跑的，别的是拿抓到的载荷喂给 `after-tool.js`。
+- `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`（在 2.1.358 上试的，更新日志也写了用它避开）：Bash 没有 `run_in_background` 参数，超时报 `Exit code 143`，来消息不挪；代价是子代理改成前台跑，主会话等着它；比 Bash 工具前台上限（工具说明里写最长 10 分钟）还长的命令也没有后台可放，这一点没实测。带着它跑端到端的审查、全自动、0930 三套，都全过（23、36、56 项）。
 
 ### 网关迟迟不回
 
@@ -343,7 +343,7 @@ npm 上最新是 2.1.289（2026-10-03）。下面这些来自官方的 CHANGELOG
 | 同上，加 `CLAUDE_CODE_MAX_CONTEXT_TOKENS=256000` | 按 25.6 万压缩 | 同左 |
 | 同上，加 `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` | 按 20 万 | 按 20 万 |
 | 什么都不设，交互界面 | 涨到 90 万也不压 | 34 万没压，39.5 万压了（2.1.334），屏幕写 `autocompacts near 400k tokens` |
-| 顶层写 `autoCompactWindow: 733000`（套件默认写的） | 照它压 | 同左 |
+| 顶层写了 `autoCompactWindow`（套件写的就是它） | 照它压（试了 50 万、93.3 万） | 照它压（试了 50 万、93.3 万，和套件默认的 73.3 万） |
 | `/autocompact 600000` 存到哪 | `modelSettings` 里当前模型名下面的 `autoCompactWindow`，**比顶层的 `autoCompactWindow` 优先** | 同左 |
 | 状态栏 `used_percentage` 的分母 | 窗口大小 | 自动压缩的窗口（2.1.336） |
 
