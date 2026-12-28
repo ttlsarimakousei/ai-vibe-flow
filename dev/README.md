@@ -150,7 +150,7 @@ node dev/pack.js
 | `test-statusline-bar.js [旧套件目录]` | 状态栏（第 46、47 条）：没进流程一行，流程里步骤条和下一项，折叠、截断、缓存 |
 | `test-no-leftovers.js [旧套件目录]` | 删干净了没有：扫已删的名字（留着的进白名单，写理由和能删的条件）、session.js 没人用的导出、假用户目录真装一遍。`dev/pack.js` 打包前也跑 |
 | `prune-deps.js [--check]` | 删随包依赖里运行时用不到的文件（类型声明、TS 源码、source map、包根目录的 README 和更新记录、`playwright-core/lib/vite`）。升级依赖后跑；`pack.js` 打包前查 |
-| `probes/cc-background.js <版本>` | 探测：放后台、前台超时被挪到后台的命令，钩子拿到什么字段，跑完了会话记录里记什么通知 |
+| `probes/cc-background.js <版本> [stop\|agent]` | 探测：放后台、前台超时被挪到后台的命令，钩子拿到什么字段，跑完了会话记录里记什么通知。`stop`：用 TaskStop 停掉、用 TaskOutput 取结果的还来不来通知；`agent`：子代理里放后台的，通知记在哪份记录里 |
 | `probes/cc-vk-config.js` | 探测：敲 /vk-config 发不发模型请求、屏幕上有没有地址 |
 | `probes/review-timing.js [--days N] [--anon] [--all-agents]` | 诊断（第 64、71 条）：单个文件，拷到内网直接跑，不用装套件、不发请求。读会话记录，算审查子代理的请求数、每个请求等多久、读了什么、读没读到范围外，主会话的请求花在哪、钩子拦了几次、送了多少字。报告只有路径、次数、时间，没有文件内容和命令参数 |
 | `probes/review-effort.js [--model 名字] [--times N]` | 内网对比（第 71 条）：同一段代码按默认、low、medium、high、关掉思考各审几次，看网关认不认 effort。单个文件，会发真请求，不读项目、不留会话记录、关掉钩子 |
