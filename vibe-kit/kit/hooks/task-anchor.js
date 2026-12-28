@@ -30,6 +30,8 @@ const KEEP_GOING = /^(不要|不用|别|甭|不必|无需)再?(停|等|问|管�
 //   整句很短（去掉标点不超过 8 个字），开头是"不用 / 不要 / 别做 / 先别 / 算了 / 取消 / 等等"这类
 const HALT = /^(请?先?停|暂停|等等|等一下|等会儿?|stop)(了|下|一下|住|吧|啊)*([\s，,。.！!~～…、；;:：]|$)/i;
 const SHORT_NO = /^(不用|不要|别[做弄改动写提继管搞跑执推再了急]|先别|算了|取消|先停|暂停|等等|等一下|等会)/;
+// "先别改代码，先分析一下原因""不要改代码，只说原因""先别动手"：做任务时说的，这一轮别往下做，收工时不催；再开口照旧接着做（复审 R4）
+const HANDS_OFF = /^(?:(?:等等|等一下|你|那|好的?)[，,\s]*)*(?:先别|别|先不要|不要|先不|不用)\s*(?:急着|忙着|着急|再)?\s*(?:(?:改|写|动|碰)\s*(?:任何|这些|这个|里面的?)?\s*(?:代码|源码|文件)|动手|(?:往下|往后|接着|继续)\s*(?:做|改|写))(?:了|吧)?(?=$|[\s，,。.！!；;])/;
 function isStop(p) {
   if (KEEP_GOING.test(p)) return false;
   return HALT.test(p) || (SHORT_NO.test(p) && p.replace(/[\s，,。.！!？?~～…、；;:：]/g, '').length <= 8);
@@ -62,15 +64,17 @@ function decideFlow(j, cfg, note, resumed) {
   else if (on) {
     if (EXIT_FLOW.test(p)) { on = false; why = '用户说退出流程'; }
     else if (ASKING.test(p) || /^\s*\//.test(p)) { /* 问句、斜杠命令不动阶段 */ }
-    else if (intent.denied(p, 'apply')) { stage = 'plan'; drop = true; }
-    else if (isStop(p)) paused = true;
+    // 明说收回开工的（"先别开工""只写需求"）才退回写需求、清开工范围；"停""等等，这个按钮先改成红色"只记暂停，范围留着，说"继续"接着做。
+    // 以前用 denied(p, 'apply') 判、又排在"停"前面，"等等，……""不要执行任务 2.3 了，先做 2.4"都把范围清掉，之后说"继续"也改不了代码（全量审核 A4）
+    else if (intent.holdsApply(p)) { stage = 'plan'; drop = true; }
+    else if (isStop(p) || (stage === 'apply' && HANDS_OFF.test(p))) paused = true;
     else if (looksLikeOutputRequest(p)) aside = true;
     else if (applyIntent(p)) stage = 'apply';
   }
   setFlow(j, on, why, on ? stage : undefined);
   // 命令里点了名的变更：算这个会话在做的（收工时只催它）
   if (flowCmd) { try { for (const c of allChanges(j.cwd || process.cwd())) if (mentionsChange(p, c.name)) flowTouch(j, c.dir, false); } catch (e) { /* 记不了：写它的产物时还会记 */ } }
-  const hold = drop || (on && ONLY_PLAN.test(p));
+  const hold = drop || (on && (ONLY_PLAN.test(p) || intent.holdsApply(p)));
   require('../lib/session').updateState(String(j.session_id) + '-flow', (s) => {
     s.paused = paused; s.aside = aside;
     if (hold) s.holdApply = true; else if (applyCmd || (applyIntent(p) && !ASKING.test(p))) s.holdApply = false;
