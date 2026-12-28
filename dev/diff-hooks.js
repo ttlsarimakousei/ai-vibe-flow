@@ -100,6 +100,7 @@ const V202611190611 = '20261119.0611'; // 11-18 这批：实施一律自动（�
 const V202611210243 = '20261121.0243'; // 第 92—94 条：探索记录多角度讨论、复用和简化、到点替你定的事
 const V202612021224 = '20261202.1224'; // 全量审核修复（Read 也拦换写法读令牌）、12-02 议题（探索多角度讨论不问、状态栏写访问地址）
 const V202612032358 = '20261203.2358'; // 12-03 议题 #523—#529：普通任务没人答不扩大范围、提交检查的 git
+const V202612281708 = '20261228.1708'; // 12-28 这批：放后台跑的启动不算跑过；自带 Node、OpenSpec 2.4.2
 const V1523 = '20261112.1523'; // 第 85—87 条：需求一次写到 tasks、写完强制审修，审过问怎么实施；/vk-auto 删了
 // config：跑这一个输入之前先改的开关（两版都改），跑完改回去
 // since 还可以写成 { from: 版本, to: 版本 }：这个毛病是 from 那一版才带进来的，to 那一版改回去了（to 不写就是这一版）——
@@ -293,7 +294,7 @@ add('收工：快检放后台还没跑完', 'verify-gate', (kit) => {
   r.j.session_id = 'sess-diff-bg'; H.inFlow(kit, 'sess-diff-bg', []);
   fs.appendFileSync(A(r.proj), '// 改过\n');
   return r;
-}, /放后台跑的 `mvn -q -o compile` 还没跑完，启动不算跑过/, NEXT, { autoMode: true, autoVerify: true });
+}, /放后台跑的 `mvn -q -o compile` 还没跑完，启动不算跑过/, V202612281708, { autoMode: true, autoVerify: true });
 add('收工：最后一项打了勾、没审', 'verify-gate', (kit) => {
   const r = stop((p) => [H.tr.user('做完 1.2'), H.tr.ran('Bash', { command: 'mvn -q -o compile' }, 'BUILD SUCCESS'), H.tr.ran('Edit', { file_path: path.join(p, 'openspec/changes/add-export/tasks.md'), old_string: '- [ ] 1.2', new_string: '- [x] 1.2' }, 'ok'), H.tr.say('做完了')])(kit);
   const t = path.join(r.proj, 'openspec/changes/add-export/tasks.md');
