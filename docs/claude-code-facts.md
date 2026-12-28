@@ -289,4 +289,4 @@ npm 上最新是 2.1.289（2026-10-03）。下面这些来自官方的 CHANGELOG
 - 用 TaskOutput 等到结果的（2.1.120、2.1.259 有这个工具，2.1.277 删了），通知照样来。
 - **子代理里放后台的**：启动那两条在子代理自己的记录里（`<会话号>/subagents/agent-*.jsonl`），完成通知在**主会话的记录**里有一条 `queue-operation`（enqueue），四版一样。钩子收到的 `transcript_path` 是主会话的，所以认得到。2.1.120 上子代理先结束的，它还没跑完的那条不来通知；2.1.259 起照样来。
 - 没实测：`/clear` 之后，以前放后台的那条通知落不落在新会话的记录里。
-- 没实测：2.1.352 起，跑了一分钟以上的命令在子代理来消息时会被挪到后台（更新日志：PostToolUse 看到空的成功，`-p` 里不会）。这台电脑 2.1.309 到 2.1.334 的真实会话记录里，来消息被挪过去的带 `backgroundTaskId` 和 `backgroundedToDeliverMessage`。
+- **来消息时被挪到后台**（2.1.358 交互界面实测，`-p` 里不会）：跑了一分钟以上的命令碰上子代理交结果，`sleep` 开头的命令跑着时用户说话。PostToolUse 照样是空的"成功"加 `backgroundTaskId`，再多 `backgroundedToDeliverMessage`、`backgroundedForAgentReport`；给模型的文字是 `Command was moved to the background (ID: …) so that a message that arrived while it was running can reach you`。`sleep` 开头的命令超时，2.1.289 是结束掉、报 143，2.1.358 是挪到后台。
