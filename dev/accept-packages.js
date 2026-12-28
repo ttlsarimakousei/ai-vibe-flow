@@ -128,6 +128,13 @@ function unzip(zip, name) {
   const want = filesOf(path.join(p2, 'kit', 'hooks'), '', {});
   H.ok('装上的钩子和第二个包里的一字不差', Object.keys(want).every((k) => want[k] === inst2[k]), Object.keys(want).filter((k) => want[k] !== inst2[k]));
   H.ok('看页面用的依赖也在', fs.existsSync(path.join(u.kit, 'page', 'node_modules', 'playwright-core', 'package.json')));
+  // 自带的 Node（2026-12-28）：包里带着就要装上、钩子用它登记、/opsx 命令生成了；同事的电脑不留那个 36 MB 的压缩包
+  const ns = Object.keys(b).includes('kit/node/node.json') ? readJson(path.join(u.kit, 'node', 'node.json')) : null;
+  if (ns) {
+    const cur = readJson(path.join(u.kit, 'node', 'current.json')) || {}; const cmds = Object.values((readJson(path.join(u.cfg, 'settings.json')) || {}).hooks || {}).flat().flatMap((g) => g.hooks || []).map((x) => String(x.command || '')).filter((c) => c.includes('vibe-kit/hooks/'));
+    H.ok('自动更新之后：自带的 Node 装上了，每个钩子都先用它', cur.version === ns.version && !cur.failed && cmds.length >= 8 && cmds.every((c) => c.includes('/vibe-kit/node/v' + ns.version + '/node.exe')) && !fs.existsSync(path.join(u.kit, 'node', ns.file)), [cur, cmds.slice(0, 2)]);
+    H.ok('/opsx:* 命令和技能装上了', ['propose', 'apply', 'archive'].every((n) => fs.existsSync(path.join(u.cfg, 'commands', 'opsx', n + '.md'))) && fs.existsSync(path.join(u.cfg, 'skills', 'openspec-propose', 'SKILL.md')));
+  }
   if (V2 > '20260929.2205') {
     const sk = fs.readdirSync(path.join(u.cfg, 'skills')).sort();
     H.ok('自动更新之后：技能是 vk- 开头的六个' + (RENAMED ? '，旧名字的、以前单独装的都收掉了' : ''), JSON.stringify(sk.filter((n) => /^vk-/.test(n))) === JSON.stringify(['vk-cross-review', 'vk-db-crud', 'vk-handover', 'vk-onboard', 'vk-redis', 'vk-see-page']) && sk.every((n) => /^(vk|openspec)-/.test(n)), sk); // 2026-10-17 起还装自带 OpenSpec 的 openspec-* 技能
