@@ -85,7 +85,8 @@ const ANSWER_ON = /^\s*(?:开始实施(?=\s*(?:$|[（(，,。；;：:！!]))|自
 const ANSWER_OFF = /^\s*(?:实施\s*[（(]\s*每步问我|人工(?:实施|接着做)|先不实施)/;
 function autoAnswerOf(a, q, loose) {
   const s = String(a || '').replace(/[（(]推荐[)）]/g, '').trim();
-  if (ANSWER_ON.test(s)) return 'on';
+  // 问的是产品里的业务（"合同签完之后走哪一步？"）、选项恰好叫"开始实施"的不算（全量审核 A3）
+  if (ANSWER_ON.test(s)) return intent.workAnswer(q, s, 'apply') ? 'on' : '';
   if (ANSWER_OFF.test(s)) return 'off';
   // 问题本身要问的是自动、怎么做（"导出用哪种格式"答"自动识别"不算）
   if (loose && /自动|auto/i.test(String(q || '')) && /实施|开工|接着|怎么做/.test(String(q || ''))) {

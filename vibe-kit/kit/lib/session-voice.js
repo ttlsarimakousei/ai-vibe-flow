@@ -117,6 +117,8 @@ const SAID = {
  *   选项是用户点的，不要求动作词在句首。答案里有这件事的动作词、不含否定就算（"全量自测（推荐）""合成一条提交""复验 specs"）；
  *   问题里点了这件事、答案没重复动作词时，短肯定（"好""可以"）或执行的说法（自测"跑""就按这个范围跑"，审查"重试""兼容代理方式"，
  *   提交"提"，推送"推"）也算。"就这样定稿""直接写下一份"不是审查许可。模型给推荐项加的"（推荐）"先去掉再判断。
+ * 推送、提交、归档、开工先看这一问问的是什么（全量审核 A3，2026-12-29，lib/intent.js 的 workAnswer）：写需求时问"审批通过后怎么通知申请人"，
+ *   用户选"推送消息"，说的是产品怎么做，不是让推代码
  */
 const bareAnswer = (a) => String(a || '').replace(/\s*[（(]\s*(?:推荐|建议|recommended)\s*[）)]\s*/gi, ' ').trim();
 
@@ -139,7 +141,8 @@ const WIDE = ['review', 'test', 'commit', 'push', 'archive'];
 function answerSays(x, topic, g) {
   const a = bareAnswer(x.a);
   const asked = topic === 'push' ? /推送|\bpush\b/i.test(x.q) : g.yes.test(x.q) || intent.has(x.q, topic);
-  if (intent.explicit(a, topic)) return 'yes';
+  const about = !intent.PERMIT.has(topic) || intent.workAnswer(x.q, a, topic);
+  if (about && intent.explicit(a, topic)) return 'yes';
   if (WIDE.includes(topic)) {
     // 审查意见那一问（"第 1 条意见改不改？"）：答"不改"是这条意见不改，不是不审——以前把审查许可作废了（审核第四节第 3 条）；
     // 答"改"就算准了这一点改完的自测、复验，不再另问（第 4 条，用户 2026-10-30 定的）
@@ -148,8 +151,8 @@ function answerSays(x, topic, g) {
     const finding = /(?:意见|第\s*\d+\s*条|这一?条)/.test(x.q);
     if (finding && (topic === 'review' || topic === 'test') && /^不改/.test(a.trim())) return '';
     if (finding && topic === 'test' && /^改(?!天|日|成|为)/.test(a.trim())) return 'yes';
-    if (intent.mentions(a, topic) && !intent.denied(a, topic) && !(g.no && g.no.test(a))) return 'yes';
-    if (asked && !ANSWER_NO.test(a) && (YES_SHORT.test(a) || (ANSWER_DO[topic] && ANSWER_DO[topic].test(a)))) return 'yes';
+    if (about && intent.mentions(a, topic) && !intent.denied(a, topic) && !(g.no && g.no.test(a))) return 'yes';
+    if (about && asked && !ANSWER_NO.test(a) && (YES_SHORT.test(a) || (ANSWER_DO[topic] && ANSWER_DO[topic].test(a)))) return 'yes';
     if (asked && (ANSWER_NO.test(a) || (ANSWER_DECLINE[topic] && ANSWER_DECLINE[topic].test(a)))) return 'no';
     // 问题问的是别的事、答案里明说了不要这件事（"先别提交""不推"）：也算否定（20261030 起提交、推送、归档往回看本轮，靠它收回前面的许可）
     if (intent.mentions(a, topic) && intent.denied(a, topic)) return 'no';
@@ -342,6 +345,8 @@ function confirmApply(j, more) {
  * 答的是"可以""好"这类短话（审核 P40：以前只看答案，问"开工吗"、答"可以"不算开工，要用户再说一遍）
  */
 function answerStartsApply(x) {
+  // 问的是产品里的业务（"合同签完之后走哪一步？"选"开始实施"），不是让开工（全量审核 A3）
+  if (!intent.workAnswer(x.q, bareAnswer(x.a), 'apply')) return false;
   if (applyIntent(x.a)) return true;
   // 需求审过那一问选"开始实施"（老选项"自动实施""自动接着做"）也是开工（复审 20261112 R1：它不是开工说法，选了自动却改不了代码）
   if (require('./session-config').autoAnswerOf(x.a, x.q) === 'on') return true;
@@ -401,4 +406,4 @@ function atHome(j) {
   return normKey(home) === normKey(cur) ? j : Object.assign({}, j, { cwd: home, realCwd: cur });
 }
 
-module.exports = { ANSWERED, reviewVoices, lastUserVoice, turnVoices, voiceKey, userSaid, userDeclined, commitDeclined, canWriteHandover, saidBefore, confirmApply, entryVoice, entryPick, enterByVoice, sessionHome, noteSessionHome, atHome };
+module.exports = { ANSWERED, reviewVoices, lastUserVoice, turnVoices, voiceKey, userSaid, userDeclined, commitDeclined, canWriteHandover, saidBefore, confirmApply, answerStartsApply, entryVoice, entryPick, enterByVoice, sessionHome, noteSessionHome, atHome };
