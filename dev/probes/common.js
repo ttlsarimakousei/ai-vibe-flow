@@ -28,16 +28,20 @@ const systemOf = (body) => (Array.isArray(body.system) ? body.system.map((s) => 
 /** 主会话的请求：带着 Bash、Edit 这些工具 */
 const isMain = (body) => { const names = (body.tools || []).map((t) => t.name); return names.includes('Bash') && names.includes('Edit'); };
 
-/** 回一条消息。block：{ type: 'text', text } 或 { type: 'tool_use', id, name, input }；usage 里的 input_tokens 就是"上下文用了多少" */
+/** 回一条消息。block：{ type: 'text', text } 或 { type: 'tool_use', id, name, input }，也可以给一组（同一条回复里几个块）；usage 里的 input_tokens 就是"上下文用了多少" */
 function reply(body, res, block, stop, inputTokens) {
+  const blocks = [].concat(block);
   const id = 'msg_' + crypto.randomBytes(6).toString('hex');
   const usage = { input_tokens: inputTokens || 3000, output_tokens: 50, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
-  if (!body.stream) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ id, type: 'message', role: 'assistant', model: body.model, content: [block], stop_reason: stop, stop_sequence: null, usage })); return; }
+  if (!body.stream) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ id, type: 'message', role: 'assistant', model: body.model, content: blocks, stop_reason: stop, stop_sequence: null, usage })); return; }
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
   const ev = [{ type: 'message_start', message: { id, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, stop_sequence: null, usage } }];
-  if (block.type === 'text') { ev.push({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }); ev.push({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: block.text } }); }
-  else { ev.push({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: block.id, name: block.name, input: {} } }); ev.push({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify(block.input) } }); }
-  ev.push({ type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 50 } }, { type: 'message_stop' });
+  blocks.forEach((b, index) => {
+    if (b.type === 'text') { ev.push({ type: 'content_block_start', index, content_block: { type: 'text', text: '' } }); ev.push({ type: 'content_block_delta', index, delta: { type: 'text_delta', text: b.text } }); }
+    else { ev.push({ type: 'content_block_start', index, content_block: { type: 'tool_use', id: b.id, name: b.name, input: {} } }); ev.push({ type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(b.input) } }); }
+    ev.push({ type: 'content_block_stop', index });
+  });
+  ev.push({ type: 'message_delta', delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 50 } }, { type: 'message_stop' });
   for (const e of ev) res.write('event: ' + e.type + '\ndata: ' + JSON.stringify(e) + '\n\n');
   res.end();
 }
