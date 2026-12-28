@@ -895,7 +895,7 @@ function installOpenSpec(prev) {
   const r = O.installClaudeFiles(CLAUDE, (rel, to) => { if (!before.includes(rel)) console.log('  [!] 已有同名的 ' + rel + '（你自己的），原文件备份在 ' + backup(to, rel)); });
   if (!r.ok) { drop([]); console.log('  [!] 没装套件自带的 OpenSpec：' + r.why); return []; }
   drop(r.files);
-  console.log('  [OK] OpenSpec ' + r.version + '（套件自带）：' + O.WORKFLOWS.map((w) => '/opsx:' + w).join('  ') + '。项目里没初始化的，第一次用时自动建 openspec/');
+  console.log('  [OK] OpenSpec ' + r.version + '（套件自带）：' + Object.keys(O.COMMANDS).map((w) => '/opsx:' + w).join('  ') + '。项目里没初始化的，第一次用时自动建 openspec/');
   return r.files;
 }
 function removeAbsorbed(man) {

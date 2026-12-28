@@ -51,6 +51,6 @@ function check(j) {
   if (item.valid) return '[vibe-kit] 钩子跑过 ' + cmd + '：过了。这份内容不用再自己跑 validate。';
   const issues = (item.issues || []).slice(0, 12).map((x) => '- [' + (x.level || '?') + '] ' + (x.path ? x.path + '：' : '') + String(x.message || '').slice(0, 300));
   return '[vibe-kit] 钩子跑了 ' + cmd + '，没过：\n' + issues.join('\n') + ((item.issues || []).length > 12 ? '\n- ……还有 ' + (item.issues.length - 12) + ' 条' : '')
-    + '\n照着改（规格里每个 Requirement 要有 SHALL 或 MUST、至少一个 #### Scenario:，增量标题写 ## ADDED/MODIFIED/REMOVED/RENAMED Requirements）。改完钩子会再跑，不用自己跑 validate。';
+    + '\n照着改（规格里每个 Requirement 要有 SHALL 或 MUST、至少一个 #### Scenario:；场景里的步骤用英文关键字，写成"- **WHEN** 用户第二次登录"和"- **THEN** 返回上次登录时间"，写"当""那么"不认；增量标题写 ## ADDED/MODIFIED/REMOVED/RENAMED Requirements）。改完钩子会再跑，不用自己跑 validate。';
 }
 module.exports = { check, targetOf };

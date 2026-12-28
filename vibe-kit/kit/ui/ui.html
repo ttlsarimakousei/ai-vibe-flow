@@ -508,9 +508,10 @@
       <h2>自带的 OpenSpec</h2>
       <p>安装包里带一份 OpenSpec（<span id="gOpenspecVer">打包时的最新版</span>），/opsx:* 命令装成用户级，所有项目都能用；模型敲 openspec 命令时，套件改成调用自带的这份，项目没初始化的第一次用时自动建 openspec/。写出来的变更，同事用自己的 OpenSpec 1.2 也能看、校验、归档。</p>
       <ul class="g-list">
-        <li>Node 低于它要求的版本（1.14.3 要 20.19）时，不用自带的，照旧用你自己装的、项目里初始化好的 OpenSpec。</li>
+        <li>用套件自带的 Node 跑。自带的 Node 关着、电脑上的又低于 22.20 时，不用自带的 OpenSpec，照旧用你自己装的、项目里初始化好的。</li>
+        <li>OpenSpec 2.0 起自己不带 /opsx:* 命令了，这几个由套件照它的技能生成，照旧敲。也可以敲技能的名字，比如 /openspec-propose。</li>
         <li>不往外发使用统计（OPENSPEC_TELEMETRY=0）。</li>
-        <li>装的命令：/opsx:explore、/opsx:propose、/opsx:new、/opsx:continue、/opsx:apply、/opsx:verify、/opsx:archive。/opsx:propose 一次写到 tasks，/opsx:new 加 /opsx:continue 也行。</li>
+        <li>装的命令：/opsx:explore、/opsx:propose、/opsx:new、/opsx:continue、/opsx:apply、/opsx:verify、/opsx:archive、/opsx:sync（只把规格并进主规格，不归档）。/opsx:propose 一次写到 tasks，/opsx:new 加 /opsx:continue 也行。</li>
       </ul>
     </div>
   </section>
