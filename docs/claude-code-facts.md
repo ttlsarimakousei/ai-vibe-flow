@@ -1,8 +1,8 @@
 # 实测过的 Claude Code 行为
 
-设计套件时用到的事实，都是在真的 Claude Code 上测出来的（一般做法：npm 把指定版本装到单独的目录，本进程起一个记录请求、按剧本回复的假模型，`claude -p` 的环境变量里去掉所有 `CLAUDE*`、`ANTHROPIC*`，再把 `HOME`、`USERPROFILE`、`CLAUDE_CONFIG_DIR` 指到假目录）。内网同事的版本从 2.1.120 到 2.1.259 都有，**套件两头都要兼容**；2026-10-05 又在当时最新的 2.1.289 上测了一遍（见最后两节）。
+设计套件时用到的事实，都是在真的 Claude Code 上测出来的（一般做法：npm 把指定版本装到单独的目录，本进程起一个记录请求、按剧本回复的假模型，`claude -p` 的环境变量里去掉所有 `CLAUDE*`、`ANTHROPIC*`，再把 `HOME`、`USERPROFILE`、`CLAUDE_CONFIG_DIR` 指到假目录）。内网同事的版本从 2.1.120 到 2.1.259 都有，**套件两头都要兼容**；2026-10-05 又在当时最新的 2.1.289 上测了一遍（见"2.1.289 上实测的"），2026-12-28 测了 2.1.358（见最后一节）。
 
-没写版本的，2.1.120 和 2.1.259 都一样。拿不准的写着"没实测"。换 Claude Code 版本之前，先跑 `dev/probes/` 里的四个探测（见 [dev/README.md](../dev/README.md)）。
+没写版本的，2.1.120 和 2.1.259 都一样。拿不准的写着"没实测"。换 Claude Code 版本之前，先跑 `dev/probes/` 里的五个探测（见 [dev/README.md](../dev/README.md)）。
 
 ## IDEA MCP
 
@@ -47,10 +47,10 @@ Claude Code 用户级 MCP 在 `~/.claude.json` 顶层 `mcpServers`；设置 `CLA
 
 ## 上下文和自动压缩
 
-- 不指定模型时，2.1.259 发出去的模型名是 `claude-opus-5`，按 100 万的窗口算。模型名改成它不认识的（比如内网模型的真名），按 20 万算，而且强制执行：19 万左右直接报 `Prompt is too long`。`CLAUDE_CODE_MAX_CONTEXT_TOKENS=1000000` 能告诉它真实窗口。
+- 不指定模型时，2.1.259 发出去的模型名是 `claude-opus-5`，按 100 万的窗口算。模型名改成它不认识的（比如内网模型的真名），按 20 万算，而且强制执行：19 万左右直接报 `Prompt is too long`。`CLAUDE_CODE_MAX_CONTEXT_TOKENS=1000000` 能告诉它真实窗口。（2.1.323 起不认识的名字改成按 100 万算，见最后一节。）
 - **2.1.259 没设压缩窗口时，不按用量自己压缩**：只等模型接口报"请求太长"再补救，内网模型报的错它认不出，上下文会一直涨过 100%。设了 settings.json 的 `autoCompactWindow`（或者环境变量 `CLAUDE_CODE_AUTO_COMPACT_WINDOW`）就在"窗口 − min(最大输出, 2 万) − 1.3 万"处压缩，设到 97.7 万以上会先报 `Prompt is too long`。连续失败 3 次不再试。
 - 2.1.120 按阈值压缩照常（默认的模型按 20 万窗口算，约 16.7 万压缩），也认 `autoCompactWindow`。
-- `/autocompact <数>` 能在开着的会话里改压缩窗口。`/context` 能看它认为窗口多大。
+- `/autocompact <数>` 能在开着的会话里改压缩窗口。（2.1.289、2.1.358 按模型另存，比 `autoCompactWindow` 优先，见最后一节。）`/context` 能看它认为窗口多大。
 - 状态栏拿到的 `used_percentage` 被夹在 0 到 100。
 
 ## 状态栏
@@ -67,8 +67,8 @@ Claude Code 用户级 MCP 在 `~/.claude.json` 顶层 `mcpServers`；设置 `CLA
 - 拒读规则 `Read(~/.claude/vibe-kit/secrets.json)`、`Read(~/.claude/vibe-kit/router-data/**)` 按路径的字面比（2026-11-21，`dev/probes/cc-read-deny.js`，2.1.289，全量审核 A3）：
   - 挡得住：正常写法、正斜杠、大小写不同、相对路径、`~` 开头、目录联接（它会跟着联接走）。
   - 挡不住：8.3 短名（`CLAUDE~1`）、`\\?\C:\…` 前缀、`\\localhost\C$\…` 管理共享。普通模式下当成"可疑的 Windows 路径"弹权限框（`-p` 里直接不给读）；`--dangerously-skip-permissions` 下令牌和 key 直接读出来。
-  - 套件因此给 Read 加了钩子（guard-read 按真实路径比）。
-- 权限确认框点了允许以后、命令跑完以前，会话记录里一行都不写，也没有别的钩子事件（2026-11-21，`dev/probes/cc-perm-running.js`，2.1.289）：PermissionRequest 之后下一条就是 PostToolUse 和工具结果。ask-timeout 因此认不出"已经批准、还在跑"（全量审核 B4，仓库主人定的不改）。
+  - 套件因此给 Read 加了钩子（guard-read 按真实路径比）。2.1.358 自己都挡住了，见最后一节。
+- 权限确认框点了允许以后、命令跑完以前，会话记录里一行都不写，也没有别的钩子事件（2026-11-21，`dev/probes/cc-perm-running.js`，2.1.289）：PermissionRequest 之后下一条就是 PostToolUse 和工具结果。ask-timeout 因此认不出"已经批准、还在跑"（全量审核 B4，仓库主人定的不改）。2.1.358 会马上写一条 `call-started`，见最后一节。
 
 ## 其他
 
@@ -274,3 +274,103 @@ npm 上最新是 2.1.289（2026-10-03）。下面这些来自官方的 CHANGELOG
 | Bash 的权限确认框，钩子等 10 秒后 `allow` | 框收起，命令执行 |
 
 官方文档（code.claude.com/docs/en/hooks，2026-11-13 读）：PermissionRequest 的决定是 `hookSpecificOutput.decision.behavior` allow / deny，allow 可带 `updatedInput`，deny 可带 `message`；Notification 不能作答；没有"多久没答就怎样"的设置；命令钩子默认超时 600 秒，到点结束、输出丢掉。settings.json 里新加的钩子要重开 Claude Code 才登记得上。
+
+## 2.1.358 上实测的（2026-12-28，对照 2.1.289）
+
+内网在用 2.1.316，准备升到 2.1.358。测法：`dev/probes/` 里的脚本，真的 `claude.exe` 加假网关、假用户目录，环境变量照内网装机手册（`ANTHROPIC_AUTH_TOKEN`、自定义的 `ANTHROPIC_BASE_URL`、关掉非必要流量和遥测），2.1.358 和 2.1.289 各跑一遍。**2.1.316 本机没有，没直接测**；括号里的版本号来自更新日志，说的是从哪一版开始变的。真的内网网关、私有模型没连。
+
+"换 Claude Code 版本之前"的五个探测、端到端六套（审查、经验自动收、经验自己记、全自动、更新和令牌、0930 带 `--rt auto`）两版都全过，端到端各 224 项。`run-all.js` 全量回归没跑。
+
+### 命令挪到后台：PostToolUse 看到空的成功
+
+`cc-bg-move.js`，交互界面（`-p` 里不会挪）。命令是一条跑到最后会失败的测试：
+
+| 情形 | 2.1.289 | 2.1.358 |
+|---|---|---|
+| `run_in_background: true` | 后台跑 | 后台跑 |
+| 到了 `timeout` 还没跑完 | 挪到后台 | 挪到后台 |
+| 同上，命令以 `sleep` 开头 | 结束掉，PostToolUseFailure，`Exit code 143` | **挪到后台** |
+| 命令以 `sleep` 开头，跑着时用户说了一句话（2.1.349） | 等它跑完，报失败 | **两三秒后挪到后台** |
+| 不带 `sleep` 的测试，跑到 6 秒、70 秒时用户说了一句话 | 没测 | 等它跑完，报失败 |
+| 测试跑了一分钟以上，后台子代理交结果（2.1.352） | 等它跑完，报失败 | **挪到后台** |
+
+- 在后台的，当场就触发 PostToolUse，不是 PostToolUseFailure。`tool_response` 是 `{"stdout":"","stderr":"","interrupted":false,…,"backgroundTaskId":"…"}`，**两版的字段名都是 `backgroundTaskId`**，没有 `background_task_id`。超时挪走的多 `timedOutAfterMs`。2.1.358 都多 `backgroundOutputPath`，来消息挪走的再多 `backgroundedToDeliverMessage: true`、`backgroundedForAgentReport: true`。
+- 给模型的结果没标出错，文字有三种：`Command running in background with ID: …`、`Command did not complete within its 5s timeout and was moved to the background (ID: …)`、`Command was moved to the background (ID: …) so that a message that arrived while it was running can reach you; …`。
+- 真的结果在后来那条 `<task-notification>` 里：`<tool-use-id>` 是原来那次调用的 id，`<status>failed</status>`，`<summary>` 写着退出码。
+- 套件 20261203.2358 把表里在后台的每一种都记成"测试通过"。
+- `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`（在 2.1.358 上试的，更新日志也写了用它避开）：Bash 没有 `run_in_background` 参数，超时报 `Exit code 143`，来消息不挪；代价是子代理改成前台跑，主会话等着它。
+
+### 网关迟迟不回
+
+`cc-gateway-wait.js`，第一个请求拖着不回，内网的网关攒完整段再返回就是这样：
+
+| | 2.1.289 | 2.1.358 |
+|---|---|---|
+| 什么都不设，响应头也不发 | 357 秒断开，重发 | 304 秒断开，重发 |
+| 什么都不设，先发响应头、正文拖着 | 没测 | 300 秒断开，重发 |
+| `CLAUDE_STREAM_IDLE_TIMEOUT_MS=900000` | 359 秒照样断 | 拖 400 秒，等到了 |
+| `CLAUDE_STREAM_IDLE_TIMEOUT_MS=1800000` | 没测 | 拖 660 秒，等到了 |
+
+- 写在 settings.json 的 `env` 里就生效，不用另设 `API_TIMEOUT_MS`。2.1.328 起才管这个（更新日志），所以 2.1.316 上设了没用。拖过 11 分钟的没测。
+- 套件的审查（`review.js run` 调 `claude -p`），网关每个请求拖 330 秒：不设，304 秒断开重发，每次都断在回复之前，主会话那边一直是"还在审"；设 900000，一次 330 秒拿到，审查做完。
+
+### 请求里变了什么
+
+`cc-request.js`，`-p`：
+
+| | 2.1.289 | 2.1.358 |
+|---|---|---|
+| 只设 `ANTHROPIC_AUTH_TOKEN` | 只发 `Authorization: Bearer` | 同左 |
+| `~/.claude.json` 里还存着以前登录的 `primaryApiKey` | 多发一个 `x-api-key` | 不发（2.1.353） |
+| 另有 `apiKeyHelper`，或 `ANTHROPIC_CUSTOM_HEADERS=x-api-key: …` | 两个头都发 | 同左 |
+| 不指定模型、`--model opus` | `claude-opus-5-5` | `claude-opus-5-6` |
+| `--model sonnet` | `claude-sonnet-5-5` | `claude-sonnet-5-6` |
+| `--model haiku` | `claude-haiku-4-5-20251001`，`max_tokens` 32000 | `claude-haiku-5-5`，`max_tokens` 128000 |
+| 不认识的模型名 | 原样发，`max_tokens` 32000，effort high | 同左 |
+| 不认识的模型回复写到上限被截，接着写的那次 | `max_tokens` 还是 32000 | 提到 128000 |
+| `-p` 里直接给模型的工具 | 26 个 | 13 个，别的要用 `ToolSearch` 搜出来（2.1.304） |
+
+- 网关嫌 128000 太大、回 400：报错是官方接口的格式，按报错里的上限重发；是别的格式，再试一次就退回 32000。两种都接着写完了。设 `CLAUDE_CODE_MAX_OUTPUT_TOKENS=32000` 就一直是 32000。
+- 藏在 `ToolSearch` 后面的有 `TaskCreate` 那一组、`WebFetch`、`SendMessage` 等。搜出来的结果以 `tool_reference` 块发给网关，请求带 beta 头 `advanced-tool-use-2025-11-20`；不搜、直接调 `TaskCreate` 也成功。`ENABLE_TOOL_SEARCH=false` 时全部直接给，没有这个 beta 头。
+
+### 上下文窗口、自动压缩、状态栏
+
+`cc-compact.js`（J 到 Q）、`cc-statusline.js`；"交互界面"那一行是装在看不见的控制台里、让上报的用量一句句涨上去看的：
+
+| | 2.1.289 | 2.1.358 |
+|---|---|---|
+| 不认识的模型名按多大窗口算 | 20 万 | 100 万（2.1.323） |
+| 同上，加 `CLAUDE_CODE_MAX_CONTEXT_TOKENS=256000` | 按 25.6 万压缩 | 同左 |
+| 同上，加 `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` | 按 20 万 | 按 20 万 |
+| 什么都不设，交互界面 | 涨到 90 万也不压 | 34 万没压，39.5 万压了（2.1.334），屏幕写 `autocompacts near 400k tokens` |
+| 顶层写 `autoCompactWindow: 733000`（套件默认写的） | 照它压 | 同左 |
+| `/autocompact 600000` 存到哪 | `modelSettings` 里当前模型名下面的 `autoCompactWindow`，**比顶层的 `autoCompactWindow` 优先** | 同左 |
+| 状态栏 `used_percentage` 的分母 | 窗口大小 | 自动压缩的窗口（2.1.336） |
+
+- 40 万不是死的：头一句回复就报 30 万时，它把这次会话的窗口提到 63.2 万（屏幕写 `Raised this conversation's auto-compact window from 400k to 631.9k`），60 万时才压。`-p` 里头一次回复就报 42 万、60 万、80 万的都没压，99 万压了。
+- `used_percentage`：窗口 100 万、`autoCompactWindow` 733000、用了 30 万，2.1.289 是 30，2.1.358 是 41。`total_input_tokens`、`current_usage`、`context_window_size` 没变，要按整个窗口算就用这几个（套件的状态栏用的是 `current_usage`，显示的还是 30%）。
+- `/compact` 之后、`--continue` 恢复还没说话时，`used_percentage`、`current_usage` 都是 `null`，两版一样。
+
+### 别的变化
+
+- **提问框后面的调用不执行了**（2.1.345，`cc-ask-sibling.js`）：一条回复里依次是提问、Bash、Write，2.1.289 都执行；2.1.358 提问后面的不执行，PreToolUse、PostToolUse 都不触发，给模型的是一条出错的结果 `[Tool call skipped: the turn paused before this call ran. Nothing refused it and it had no effects; re-run it if still needed.]`。提问前面的照常。用户自己答、钩子代答、到点由套件的钩子收框，都一样。
+- **git 的信任**（2.1.349，`cc-git-trust.js`）：交互界面、什么都没放行、只信任了仓库里的一个子目录时，在这个子目录里跑 `git status`、`diff`、`log`、`show`、`branch`，2.1.358 每条都问，2.1.289 不问。放行整条 `Bash`（套件的写法）和跳过权限模式下，壳子、没有 git 的壳子、只信任子项目、只信任仓库里的子目录、信任仓库顶层五种都没问。`-p` 两版一样。
+- **反斜杠**（2.1.340，`cc-backslash.js`）：15 条带反斜杠的命令，2.1.358 和 Git Bash 全一样；2.1.289 有 8 条不一样，两个连着的反斜杠被压成一个（带引号的 heredoc、`node -e`、`sed`、`grep`）。所以"heredoc 和 `node -e` 会吃掉反斜杠"到 2.1.339 为止。`guard-commit` 用 `updatedInput` 改写的命令（`openspec`、`npx`、`bash -c`、`cd 反斜杠路径 && git`，共 13 条）两版都执行对了，没被当成"钩子把反斜杠翻倍"拒绝（2.1.341）。
+- **自动模式**（`cc-automode.js`）：没配权限模式、经网关跑 `-p`，2.1.289 进自动模式、发分类请求；2.1.358 不进，没放行的命令直接不执行。套件写的 `disableAutoMode` 两版都没有坏处。
+- **拒读规则**（`cc-read-deny.js --bypass`）：跳过权限模式下，2.1.289 挡不住的 8.3 短名、`\\?\`、`\\localhost\C$` 三种写法，2.1.358 都挡住了。
+- **权限确认框点了允许以后**（`cc-perm-running.js`）：2.1.358 马上往会话记录写一条 `type: "call-started"`，带 `toolUseId`、`name`、`input`；2.1.289 到跑完之前一行都不写。
+- 失败又没有输出的命令，`error` 从 `Exit code 7` 变成 `Exit code 7`、三个换行、`(Bash returned no output)`。
+- 会话记录多了 `api-request-shape`、`api-request-blob`、`api-request`、`api-request-route`、`tools-used` 几种条目，同样 14 步的会话从 237 KB 变成 290 KB。
+
+和 2.1.289 一样的：`updatedInput` 改写、cd 改写、systemMessage 和 additionalContext、钩子的 `if` 条件、PreToolUse 回 `ask`、PostToolUse 和 PostToolUseFailure 的载荷、PermissionRequest 钩子到点代答（输入框里有没发的字时也算数）、`/vk-config` 拦下不发请求、中途打断、子代理默认后台跑、状态栏多行和 10 秒刷新。
+
+### 只看了更新日志，没有实测
+
+- 2.1.319：新消息打断这一轮以后才跑完的调用，PostToolUse 照样触发，但最多给 10 秒。
+- 2.1.323：窗口实际不到 100 万、名字又不认识的模型，撑满以后每一轮都会失败，直到 `/clear`；要在撑满之前设 `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`。
+- 2.1.326：跳过权限模式下，有些调用也会问，没人能答的直接拒绝；没说是哪些。PowerShell 工具更多命令要问，跳过权限模式下也问。
+- 2.1.345：工具、权限、Stop 钩子的输入多了 `model`、`context_window.context_window_size`。修了 Windows 上中文命令输出乱码。
+- 2.1.347：设了 `CLAUDE_CONFIG_DIR` 的，`~/.claude` 里的约定不再加载。网关回不明原因的 400，重试一次，再把可选的接口功能关到 `/clear` 为止。
+- 2.1.348：慢的 commit、push 不会因为子代理交结果被挪到后台。
+- 2.1.353：用户 settings.json 里的 `disableAllHooks` 比项目的 `settings.json` 优先，比不过 `settings.local.json`。
+- 2.1.354：Opus 5.6、Sonnet 5.6 默认 effort 是 medium；给 5.5 存的 effort、压缩窗口不带过来。Windows 上超过约 3 万字符的 Bash 命令不再起不来。

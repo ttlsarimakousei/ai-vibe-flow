@@ -6,7 +6,7 @@
 | [development.md](development.md) | 开发要装什么、改一处东西的步骤、手工试脚本怎么不碰真实的家目录、出问题先看哪 |
 | [conventions.md](conventions.md) | 代码、给模型的提示、给用户的文字、文件编码、测试、提交信息怎么写 |
 | [release.md](release.md) | 版本号、更新说明、打包、验收、发布到内网、内网的议题怎么进来 |
-| [claude-code-facts.md](claude-code-facts.md) | 在真的 Claude Code（2.1.120、2.1.259、2.1.289）上实测过的行为和验证边界 |
+| [claude-code-facts.md](claude-code-facts.md) | 在真的 Claude Code（2.1.120、2.1.259、2.1.289、2.1.358）上实测过的行为和验证边界 |
 | [decisions.md](decisions.md) | 设计决定和原因，哪些是用户定的不能改回去 |
 | [owner-issues.md](owner-issues.md) | 项目问题自主反馈表：仓库主人在对话里提的问题，先按原话记，让修时再分析 |
 | [glossary.md](glossary.md) | 术语 |
