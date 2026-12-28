@@ -134,7 +134,8 @@ node dev/pack.js
 | `test-k-batch.js [旧套件目录]` | 11-01 这一批主会话做的：openspec 命令改写认引号和命令开头（H4）；读令牌、改套件、结束进程先查，预算用完照样拦（H2）；app/web 这类泛称不当路径（H5）；一次钩子调用配置、状态只读一次（K1-5） |
 | `contracts.js --check` | 测试按契约索引（dev/contracts.md）：每个测试文件都在目录里、契约表引的节都在。新加测试、改节标题后跑 `node dev/contracts.js --write` |
 | `test-fixes-1031.js [旧套件目录]` | 10-30 那一批里的零散修复：清理过程文件扫不完整不删（F7）；会话记录 3 MB 里找不到用户那句话往前读（H3） |
-| `test-intent-corpus.js [旧套件目录]` | 认用户说法的语料：每种动作"应认 / 不应认"各一串。加新说法先在这里加一行，再改 `kit/lib/intent.js` |
+| `test-intent-corpus.js [旧套件目录]` | 认用户说法的语料：每种动作"应认 / 不应认"各一串，OA 需求里的话四样都不认，提问框的问题和答案，退回写需求的说法，长句子不卡。加新说法先在这里加一行，再改 `kit/lib/intent.js` |
+| `test-feedback1229.js [旧套件目录]` | 全量审核 A1—A5、B1、B2，整条钩子跑：说法认成了什么、放不放行；开工时说自动开没开、五种开工方式的检查点提醒；拦下时怎么补问 |
 | `test-push-gate.js [旧套件目录]` | push 只留钩子一道（2026-10-30）：引号里的 `$(…)`、反引号、`bash -c` 里的 push 都认；guard-push 是空壳；钩子全走命令；安装器读不懂 settings.json 退出码 4 |
 | `test-secrets.js` | 令牌和模型的 key 不给读；跑发布脚本要确认；安装器加的权限规则 |
 | `ui-update.js` | 配置页"更新和上报"的接口，从页面上点更新（配置页用新代码重起）；导出、关掉、使用情况；维护的电脑写死在代码里，测导出时用环境变量 VIBE_KIT_MAINTAINER_HOSTS 把配置页装成那台；第二个参数给秒数就留着让人看页面 |
@@ -175,6 +176,7 @@ node dev/pack.js
 | `probes/cc-bg-move.js <版本> <哪几种> [kit] [KEY=VALUE …]` | 探测：Bash 命令后台跑、超时、来消息时被挪到后台，PostToolUse 看到什么、套件的验证记录记成什么。几种：`bg`、`timeout`、`sleep`、`say`、`saytest`、`saylate`、`sub`（后两种要两分钟）；加 `kit` 装上真套件 |
 | `probes/cc-gateway-wait.js <版本> <late 或 early 或 headers> [拖多少秒] [KEY=VALUE …]` | 探测：网关拖着不回，等多久断、断了重发不重发，`CLAUDE_STREAM_IDLE_TIMEOUT_MS` 管不管用；不设变量那几种要跑五六分钟 |
 | `probes/cc-request.js <版本> [auth,model,cut,tools]` | 探测：请求本身变了什么：认证头、模型名和 `max_tokens`、回复被截以后接着写的上限、直接给模型哪些工具 |
+| `probes/cc-ask-post.js <版本> [kit [套件目录]]` | 探测：用户答完提问框，PostToolUse 触发不触发、载荷里有没有答案、附加的话下一次请求送不送得到、那一刻会话记录里有没有答案。`kit`：装上真套件，写需求时选"开始实施"再改代码，看规矩、检查点提醒送到没有，改代码放不放行 |
 | `probes/cc-ask-sibling.js <版本> [after 或 before 或 both] [user]` | 探测：同一条回复里提问框前后还排着别的调用，答完以后执不执行 |
 | `probes/cc-git-trust.js <版本> [p 或 p-noanswer 或 tui] [allow 或 skip 或 none] [场景]` | 探测：壳子、子项目、仓库的子目录只信任了一个时，`git status`、`diff`、`log` 问不问；`none` 是什么都没放行的对照 |
 | `probes/cc-backslash.js <版本> [raw 或 kit] [allow 或 skip]` | 探测：Bash 工具怎么处理反斜杠，和 Git Bash 直接跑比；`kit` 看钩子改写过的命令执行得对不对 |
@@ -231,7 +233,7 @@ node dev/probes/cc-updated-input.js 2.1.289
 
 `cc-updated-input.js`：PreToolUse 钩子用 `updatedInput` 改写 Bash 命令，实际执行的是不是改写后的（套件集成 OpenSpec 靠它，2026-10-17 三版都实测通过）。
 
-再看两版之间的更新日志，提到下面这些的挑着跑（用法见上面的表）：命令挪到后台 `cc-bg-move.js`，网关超时 `cc-gateway-wait.js`，认证头、模型名、工具 `cc-request.js`，提问框 `cc-ask-sibling.js`、`cc-ask-timeout.js`，git 的信任 `cc-git-trust.js`，反斜杠 `cc-backslash.js`，模型窗口 `cc-compact.js` 的 J 到 Q（`node dev/probes/cc-compact.js <版本> J,K,L`）。2026-12-28 拿 2.1.358 跑过一遍，每条都和 2.1.289 对照。
+再看两版之间的更新日志，提到下面这些的挑着跑（用法见上面的表）：命令挪到后台 `cc-bg-move.js`，网关超时 `cc-gateway-wait.js`，认证头、模型名、工具 `cc-request.js`，提问框 `cc-ask-post.js`、`cc-ask-sibling.js`、`cc-ask-timeout.js`，git 的信任 `cc-git-trust.js`，反斜杠 `cc-backslash.js`，模型窗口 `cc-compact.js` 的 J 到 Q（`node dev/probes/cc-compact.js <版本> J,K,L`）。2026-12-28 拿 2.1.358 跑过一遍，每条都和 2.1.289 对照。
 
 
 测试支架和自带的 OpenSpec（2026-10-17 起）：`H.makeHome` 拷套件时不带任何 `node_modules`，所以假用户目录里默认没有自带的 OpenSpec，钩子不改写 `openspec` 命令（和 Node 版本不够的电脑一样），以前的测试不受影响；要测 OpenSpec 的，第四个参数给 `{ openspec: true }`，拷一份真的进去（约 16MB）。`H.makePackage` 和 `H.stubDeps(dir)` 给安装包放的 OpenSpec 是占位，要求 Node 99，安装器照常装完、只说一句"没装自带的 OpenSpec"。占位和依赖清单 `kit/deps.json` 对不上，`H.stubDeps` 顺手删掉清单，安装器照没有清单时的写死检查走；测清单的 `test-deps-manifest.js` 用真的依赖自己生成。

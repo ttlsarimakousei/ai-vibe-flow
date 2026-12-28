@@ -175,7 +175,11 @@ const blocked = (o) => !!o && (o.decision === 'block' || (!!o.hookSpecificOutput
     H.ok('点名让它归档：不进流程，不当成开工', !flow('p6').on && !/开始 apply/.test(say('p6', '归档 going-z')), flow('p6'));
     H.setConfig(h, { autoMode: false });
     const r6 = say('p7', '/opsx:apply add-y');
-    H.ok('全自动关着时敲 /opsx:apply：告诉我关着', /开始 apply：全自动模式关着/.test(r6) && /现在开始 apply（做任务）：全自动模式关着/.test(r6), r6);
+    // 2026-11-18 起说开工就自动做。以前这一条要求说"关着"，把错的说法当成对的（全量审核 B1、F1）
+    H.ok('默认关着时敲 /opsx:apply：开工就开了自动，告诉我开着', /开始 apply：全自动模式开着/.test(r6) && /现在开始 apply（做任务）：全自动模式开着/.test(r6) && !/全自动模式关着/.test(r6), r6);
+    say('p7b', '/opsx:propose add-y');
+    const r6b = say('p7b', '别自动了，开工 add-y');
+    H.ok('说"别自动了，开工"：自动关着，告诉我关着', /开始 apply：全自动模式关着/.test(r6b) && /现在开始 apply（做任务）：全自动模式关着/.test(r6b), r6b);
     H.setConfig(h, { autoMode: true });
     // 模型自己调 /opsx:apply 的技能：没说开工就拦
     const k1 = skill('p2', 'opsx:apply');

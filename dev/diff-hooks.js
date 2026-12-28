@@ -559,6 +559,19 @@ for (const c of cases) {
   if (c.name === '开口：让它停') { c.expect = /写需求这一段的规矩（照做就不会被拦）[\s\S]*第一个提案之前先跑一轮多角度讨论[\s\S]*run --mode explore[\s\S]*四份写完强制审一次整套，不问用户/; c.since = V202611210243; }
 }
 
+// 2026-12-29（这一版，全量审核 A1—A3、B1、B2，仓库主人定的"按收紧的认法修"）：说开工时自动已经开了就说开着、提醒先存检查点；
+// 提案提交那句写明问题怎么问；业务话、否定的话里的"推送""提交"不当成许可
+for (const c of cases) {
+  if (c.name === '开口：敲 /opsx:apply（开工时说全自动开没开）') { c.expect = /^(?![\s\S]*全自动模式关着)(?=[\s\S]*用户让开工了：自动开了)(?=[\s\S]*大改之前先存一个检查点)[\s\S]*开始 apply：全自动模式开着/; c.since = NEXT; }
+  // 提问框答完那一刻没送到规矩的（钩子没登记的老会话），模型调开工技能时补送
+  if (c.name === '1013：多变更提问绑定开工目标') { c.expect = /开始 apply：全自动模式开着[\s\S]*大改之前先存一个检查点[\s\S]*做任务这一段的规矩/; c.since = NEXT; }
+  if (c.name === '提交：提案要单独确认') { c.expect = /用提问框问用户是否提交（问题写\\"提案定稿了，要提交吗？\\"/; c.since = NEXT; }
+}
+const afterSaying = (said, command) => (kit) => { const proj = project(kit); const j = base(proj, kit, { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }); j.transcript_path = H.transcript(path.join(path.dirname(proj), 't.jsonl'), [H.tr.user(said)]); return { proj, j }; };
+add('命令：说了"别提交和推送"再 push', 'guard-commit', afterSaying('别提交和推送', 'git push'), /用户没说推送/, NEXT);
+add('命令：需求里说"表单校验通过后提交"再提交', 'guard-commit', afterSaying('表单校验通过后提交', 'git add src/main/java/com/x/A.java && git commit -m "feat: 新增导出"'), /提交方式是\\"关\\"：不自动提交/, NEXT);
+add('开口：需求里说"审批通过后推送待办"', 'task-anchor', prompt('审批通过后推送待办给审批人'), /^(?![\s\S]*用户说了推送)/, NEXT);
+
 let same = 0;
 let changed = 0;
 for (const c of cases) {

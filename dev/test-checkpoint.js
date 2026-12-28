@@ -4,7 +4,7 @@
  *   存：refs/vibe/ckpt/<会话>/<序号>，不动暂存区、分支、工作区；这个会话改过的被忽略的文件也存
  *   回退：只还原这个会话改过的文件（会话记录里的 Edit、Write），别的文件不碰；回退前先自动再存一个，回退也能撤销；拿不准的不动
  *   壳子里几个仓库：各存一份，序号相同
- *   自动模式开工、开新一组任务之前，钩子送一句"先存检查点"（不进全局约定）；人工模式不送
+ *   自动模式开工、开新一组任务之前，钩子送一句"先存检查点"（不进全局约定）；自动关着时不送。五种开工方式都送到的在 test-feedback1229.js
  * 用法：node dev/test-checkpoint.js [旧版的 vibe-kit 目录]（给了就拿旧版跑，看哪些项不过）
  */
 const fs = require('fs');
@@ -120,11 +120,11 @@ const snap = (t) => ({ status: H.git(t.repo, ['status', '--porcelain']).out, cac
     const prompt = (sid, text) => H.hook(h, 'task-anchor', { session_id: sid, cwd: proj, hook_event_name: 'UserPromptSubmit', transcript_path: H.transcript(tfile, [H.tr.user(text)]), prompt: text });
     const stop = (sid) => H.hook(h, 'verify-gate', { session_id: sid, cwd: proj, hook_event_name: 'Stop', transcript_path: H.transcript(tfile, [H.tr.user('/opsx:apply add-export'), H.tr.ran('Read', { file_path: path.join(chg, 'tasks.md') }, 'x'), H.tr.say('读完了')]), stop_hook_active: false, last_assistant_message: '读完了' });
     const ctxOf = (o) => String((o && o.hookSpecificOutput && o.hookSpecificOutput.additionalContext) || (typeof o === 'string' ? o : (o && o.raw) || ''));
-    // 人工模式开工：不送
-    const m = prompt('s-manual', '/opsx:apply add-export');
-    H.ok('人工模式开工：不提检查点', !/检查点/.test(ctxOf(m) + JSON.stringify(m || '')), m);
-    // 这个会话开了自动（提问框选了自动实施），开工
-    fs.writeFileSync(path.join(h.kit, 'state', 's-auto-auto-switch.json'), JSON.stringify({ on: true, at: Date.now(), by: '提问框选了自动' }));
+    // 自动关着开工：不送。2026-11-18 起说开工就开自动，只有同一句里说了"别自动了"的才关着（以前拿 /opsx:apply 当人工，把漏送当成对的，全量审核 B2）
+    prompt('s-manual', '/opsx:propose add-export');
+    const m = prompt('s-manual', '别自动了，开工 add-export');
+    H.ok('自动关着开工：进了做任务那一段，不提检查点', S.flowState({ session_id: 's-manual', cwd: proj }).stage === 'apply' && !/检查点/.test(ctxOf(m) + JSON.stringify(m || '')), m);
+    // 说开工就开自动，不用先在提问框里选
     const a = prompt('s-auto', '/opsx:apply add-export');
     H.ok('自动模式开工：送一句先存检查点', /大改之前先存一个检查点：node "[^"]*checkpoint\.js" save --why/.test(ctxOf(a)), a);
     // 第 1 组做完、审过：下一组开改之前再送一次
