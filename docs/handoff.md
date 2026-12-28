@@ -4,7 +4,9 @@
 
 ## 在做
 
-没有在做的。20261228.1708 发了（标签 v20261228.1708），两批一起：
+全量审核做完了，没改代码，等仓库主人定修哪些：[报告](../reviews/claude/20261228-vibe-kit-全量审核.md)。P1 一条（"别提交和推送"被认成让推送），P2 八条，P3 一批，建议先修 A、B 两组。都是老问题，20261203.2358 上也有，不影响 1708 先试装。
+
+20261228.1708 发了（标签 v20261228.1708），两批一起：
 
 - 放后台跑的编译、测试一启动就记成通过：[feedback-20261228.md](feedback-20261228.md)。
 - 套件自带 Node 24.24.0、OpenSpec 2.4.2、playwright-core 1.66.1、升 Claude Code 2.1.358 要改的三处：[feedback-20261228-2.md](feedback-20261228-2.md)，架构见 [architecture.md](architecture.md)"自带的 Node"。
@@ -20,6 +22,7 @@
 ## 要注意的
 
 - 换电脑打包先跑 `node dev/fetch-node.js`：36 MB 的 Node 包不在仓库里，没有它 `pack.js` 不打包。
+- 查主路径照 README 走一趟会话，把每个钩子说的话读一遍：前后两句相反这种，读代码和跑回归都查不出来。会话记录里斜杠命令要写成 `<command-name>` 标签。
 - 认命令的判断照 `node …` 写：自带 Node 的改写在 guard-commit 最后一步，`session-out.cli` 收到会还原。
 - 后台收尾的命令只能用 cmd 自己的：`ping`、`timeout` 会弹终端窗口，`powershell` 在没有控制台的进程里直接退出。
 - 探针、临时脚本别直接 require 源码里的 `kit/lib`：等锁的诊断会写进 `vibe-kit/kit/state/`，`makeHome` 拷进假用户目录，`test-diag` 就出错。用 `H.makeHome` 的假目录。
