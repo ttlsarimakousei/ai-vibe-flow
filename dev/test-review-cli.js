@@ -67,6 +67,8 @@ function setup(name, config) {
       const a = c[0].args.join(' ');
       H.ok('不带工具（--tools 空）', /--tools (""|$| )/.test(a) || c[0].args.includes(''), a);
       H.ok('关掉钩子（--settings）', c[0].args.includes('--settings'), a);
+      let st = {}; try { st = JSON.parse(fs.readFileSync(c[0].args[c[0].args.indexOf('--settings') + 1], 'utf8')); } catch (e) { st = {}; }
+      H.ok('网关迟迟不回：等得比单次审查的 20 分钟上限长，不在 5 分钟时断开重发（2026-12-28）', st.disableAllHooks === true && Number((st.env || {}).CLAUDE_STREAM_IDLE_TIMEOUT_MS) > 20 * 60000, st);
       H.ok('不指定模型（20261109 起，#427）', !c[0].args.includes('--model'), a);
       H.ok('不留会话记录', a.includes('--no-session-persistence'), a);
       H.ok('提示带规矩', c[0].prompt.includes('你是审查者') && c[0].prompt.includes('没有工具可用'));

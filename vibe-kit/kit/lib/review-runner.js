@@ -580,7 +580,9 @@ function askClaude(prompt, cwd, settings) {
   const a = useShell ? raw.map((x) => (x === '' ? '""' : /[\s"&|<>^]/.test(x) ? '"' + x.replace(/"/g, '\\"') + '"' : x)) : raw;
   const env = Object.assign({}, process.env, { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1' }); delete env.CLAUDECODE;
   const t0 = Date.now();
-  const r = spawnSync(useShell && /\s/.test(exe) ? '"' + exe + '"' : exe, a, { input: prompt, cwd, env, encoding: 'utf8', windowsHide: true, shell: useShell, timeout: CALL_MS, maxBuffer: 128 * 1024 * 1024 });
+  const opts = { input: prompt, cwd, env, encoding: 'utf8', windowsHide: true, shell: useShell, timeout: CALL_MS, maxBuffer: 128 * 1024 * 1024 };
+  // Node 24 起 shell:true 再带参数数组会报弃用警告：自己拼成一条
+  const r = useShell ? spawnSync([/\s/.test(exe) ? '"' + exe + '"' : exe].concat(a).join(' '), opts) : spawnSync(exe, a, opts);
   const ms = Date.now() - t0; const killed = !!(r.error && r.error.code === 'ETIMEDOUT') || (!!r.signal && ms >= CALL_MS - 5000);
   let j = null; try { j = JSON.parse(String(r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop()); } catch (e) { /* 下面报 */ }
   const u = (j && j.usage) || {};
@@ -604,7 +606,9 @@ function work(id, lens) {
   const settings = path.join(job.dir, 'claude-settings.json');
   let why = '';
   try {
-    fs.writeFileSync(settings, JSON.stringify({ disableAllHooks: true }));
+    // 网关攒完整段才回：Claude Code 等满 5 分钟就断开重发，每次都断在回复之前，一直没有结论（2.1.358 实测，2.1.328 起能加长）。
+    // 等多久由上面的 CALL_MS 管，这里给得比它长。写在 --settings 里：四个版本实测都压得过用户 settings.json 的 env
+    fs.writeFileSync(settings, JSON.stringify({ disableAllHooks: true, env: { CLAUDE_STREAM_IDLE_TIMEOUT_MS: String(CALL_MS + 60000) } }));
     const prompt = fs.readFileSync(file, 'utf8');
     for (let i = 0; i < 2; i++) {
       // 第二次：上一次只想没答，提示它直接交
