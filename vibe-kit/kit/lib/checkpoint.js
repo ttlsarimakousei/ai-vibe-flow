@@ -193,15 +193,30 @@ function hint() {
   return '大改之前先存一个检查点：' + tool + ' save --why "<接下来要做什么>"（只在本机，不动暂存区和分支）；改坏了用 ' + tool + ' restore <序号> 只还原这个会话改过的文件（回退前会自动再存一个），' + tool + ' list 看有哪些。';
 }
 /**
- * 同一件事只送一次（<会话>-ckpt-hint.json）：key 是 'apply'（开工）或者 'group:<变更目录>|<组>'（开新一组）。
- * 已经送过、记不下来的返回 ''（记不下来就不送：不然每次收工都送一遍）
+ * 同一件事只送一次（<会话>-ckpt-hint.json）：key 是 'apply:<变更目录>'（这个变更开工）或者 'group:<变更目录>|<组>'（开新一组），可以一次给几个。
+ * 都送过、记不下来的返回 ''（记不下来就不送：不然每次收工都送一遍）
  */
 function hintOnce(j, key) {
   const sid = String((j && j.session_id) || '');
   if (!sid || sid === 'unknown') return '';
   let fresh = false;
-  const ok = S.updateState(sid + '-ckpt-hint', (o) => { const keys = Array.isArray(o.keys) ? o.keys : []; if (!keys.includes(key)) { keys.push(key); fresh = true; } return { keys: keys.slice(-50), at: Date.now() }; });
+  const ok = S.updateState(sid + '-ckpt-hint', (o) => { const keys = Array.isArray(o.keys) ? o.keys : []; for (const k of [].concat(key)) if (!keys.includes(k)) { keys.push(k); fresh = true; } return { keys: keys.slice(-50), at: Date.now() }; });
   return ok && fresh ? hint() : '';
 }
+/**
+ * 开工：每个变更提醒一次（大任务一个会话里做几个变更，2026-12-29 之前只有第一个提醒）。said 是用户的话、提问框的问题和答案、技能的参数：
+ * 点了变更名的按点名的，没点名的按一项任务都没勾过的；认不出是哪个的，一个会话提醒一次
+ */
+function hintStart(j, said) {
+  let keys = [];
+  try {
+    const open = S.activeChanges((j && j.cwd) || process.cwd());
+    const named = open.filter((c) => S.mentionsChange(String(said || ''), c.name));
+    // 没点名、又有几个都还没开始的：只记这一次要做的那个（状态里记着的当前变更，没有就取最近动过的），别的开工时照样提醒
+    const fresh = open.filter((c) => !c.done); const cur = S.flowState(j).current;
+    keys = (named.length ? named : fresh.filter((c) => c.name === cur).concat(fresh).slice(0, 1)).map((c) => 'apply:' + S.normKey(c.dir));
+  } catch (e) { keys = []; }
+  return hintOnce(j, keys.length ? keys : 'apply');
+}
 
-module.exports = { list, save, restore, hint, hintOnce, refBase };
+module.exports = { list, save, restore, hint, hintOnce, hintStart, refBase };

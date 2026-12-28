@@ -622,7 +622,7 @@ async function handle(j) {
   // 这个会话已经在流程里的（换了个说法接着做、压缩后的下一句）按它现在在哪一段送
   try {
     const SR = require('../lib/stage-rules');
-    const sr = applyStart ? SR.stageRules(j, 'apply', cfg) : (/^\s*\/(?:opsx:|openspec-)(?:propose|explore|new|continue)\b/i.test(String(j.prompt || ''))) ? SR.stageRules(j, 'plan', cfg) : on ? SR.stageRules(j, stage === 'apply' ? 'apply' : 'plan', cfg) : '';
+    const sr = applyStart || (resumed2 && stage === 'apply') ? SR.stageRules(j, 'apply', cfg, String(j.prompt || '')) : (/^\s*\/(?:opsx:|openspec-)(?:propose|explore|new|continue)\b/i.test(String(j.prompt || ''))) ? SR.stageRules(j, 'plan', cfg) : on ? SR.stageRules(j, stage === 'apply' ? 'apply' : 'plan', cfg) : '';
     if (sr) lines.push(sr);
   } catch (e) { /* 送不了不影响开口 */ }
   if (notice && notice.model) lines.unshift(notice.model);

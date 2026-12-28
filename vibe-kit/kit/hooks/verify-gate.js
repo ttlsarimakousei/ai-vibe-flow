@@ -663,12 +663,12 @@ function autoModeTodo(j, cfg, entries, lastSaid, turnId, changes, busy) {
     const signature = remaining.map(t => t.text).join('\n') + policy.groups(c.dir).map(g => g.id + ':' + g.done).join('|');
     let fresh = false; updateState(j.session_id + '-auto', o => { const k = normKey(c.dir); if (o[k] !== signature) { o[k] = signature; fresh = true; } });
     if (!fresh) continue;
-    // 下一项是新的一组（这一组一项都还没勾）：大改之前先存检查点（K3 M07）。一项都没勾过的算开工，和开口钩子的开工那一句共用一条记录
+    // 下一项是新的一组（这一组一项都还没勾）：大改之前先存检查点（K3 M07）。一项都没勾过的算这个变更开工，和开口钩子的开工那一句共用一条记录
     let ckpt = '';
     try {
       const groups = policy.groups(c.dir);
       const g = groups.find((x) => x.tasks.some((t) => t.text === remaining[0].text));
-      if (g && !g.tasks.some((t) => t.done)) ckpt = require('../lib/checkpoint').hintOnce(j, groups.some((x) => x.tasks.some((t) => t.done)) ? 'group:' + normKey(c.dir) + '|' + g.id : 'apply');
+      if (g && !g.tasks.some((t) => t.done)) ckpt = require('../lib/checkpoint').hintOnce(j, groups.some((x) => x.tasks.some((t) => t.done)) ? 'group:' + normKey(c.dir) + '|' + g.id : 'apply:' + normKey(c.dir));
     } catch (e) { ckpt = ''; }
     return ['Apply 自动模式：继续当前范围的下一项 ' + remaining[0].text + '。组之间不审，这个 change 的任务全部做完审一次；做法上的取舍自己定、记进 revisions.md，需求本身有疑问才 Ask；服务起停、测试执行和诊断只记本机。' + (ckpt ? '\n' + ckpt : '')];
   }
@@ -823,7 +823,14 @@ async function handle(j) {
   const notices = [];
   let planTouched = null;
   // /vk-resume 没写名字、提问框问了切到哪个，用户答了：照 /vk-resume <名字> 切过去，接着照提醒做（第 54 条）
-  try { const picked = require('./task-anchor').resumePicked(j); if (picked) return Object.assign(blockOut('Stop', picked.model), picked.user ? { systemMessage: picked.user } : {}); } catch (e) { /* 认不出：照常收工 */ }
+  try {
+    const picked = require('./task-anchor').resumePicked(j);
+    if (picked) {
+      // 切过去就要接着做：这一段的规矩、"先存检查点"一起送，和敲 /vk-resume <名字> 一样
+      let sr = ''; try { const f = flowState(j); sr = f.on ? require('../lib/stage-rules').stageRules(j, f.stage === 'apply' ? 'apply' : 'plan', { autoSwitch: require('../lib/session').sessionAuto(j) === true }, picked.model) : ''; } catch (e) { sr = ''; }
+      return Object.assign(blockOut('Stop', picked.model + (sr ? '\n' + sr : '')), picked.user ? { systemMessage: picked.user } : {});
+    }
+  } catch (e) { /* 认不出：照常收工 */ }
   // 收工的时候也看一眼要不要检查更新、上报问题（全自动模式下用户好几个小时不开口，只有这里会经过）
   try { require('../lib/updater.js').kick('收工'); } catch (e) { /* 老版本没有，或者甩不出去：不影响收工 */ }
   // 查库、查 redis 的工具自己报的毛病：读进来记成问题反馈（算这个会话的，交代里的"套件问题"会列出来）

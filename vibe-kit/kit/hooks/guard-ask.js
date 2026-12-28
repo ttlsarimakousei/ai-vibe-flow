@@ -48,6 +48,8 @@ function handle(j) {
           if (confirmApply(j, { args: name.trim().split(/\s+/).slice(1).join(' ') + ' ' + String(inp.args || '') })) {
             const now = readConfigFor(j);
             out = { systemMessage: '[vibe-kit] 开始 apply：全自动模式' + (now.autoMode ? '开着，只管实现、验证和审查；提交照你选的提交方式。' : '关着。') };
+            // 提问框答完那一刻没送到的（升级后还没重开的会话，那个钩子没登记）在这里补：随技能的结果一起到，还没开始改代码
+            try { const sr = require('../lib/stage-rules').stageRules(j, 'apply', { autoSwitch: now.autoSession === true }, name + ' ' + String(inp.args || '')); if (sr) out.hookSpecificOutput = { hookEventName: 'PreToolUse', additionalContext: '[vibe-kit 提醒] ' + sr }; } catch (e) { /* 送不了不影响开工 */ }
           }
           // 上面两个判断可能刚把流程写成 apply：重读，别拿旧的那份拦（第 44 条：on:false 时一直拦成"选择开工"）
           const fresh = flowState(j);

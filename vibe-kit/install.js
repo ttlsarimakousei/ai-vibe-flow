@@ -442,7 +442,8 @@ function mergeSettings(s, remove, hooksOnly) {
     // 这个钩子本机预算 30 秒（lib/session-out.js 的 BUDGET_MS），慢电脑上读会话记录、开工登记、等后台探索会接近 30 秒：写明等 300 秒，不让 Claude Code 先把它结束
     UserPromptSubmit: [{ hooks: [Object.assign(hook('task-anchor.js'), { timeout: 300 })] }],
     SessionStart: [{ hooks: [hook('session-start.js')] }],
-    PostToolUse: [{ matcher: 'Bash|PowerShell|Edit|Write|MultiEdit', hooks: [fast('after-tool')] }],
+    // 提问框也登记（2026-12-29）：选了"开始实施"的，做任务的规矩、"先存检查点"在答完那一刻送（hooks/after-tool.js 的 answered）
+    PostToolUse: [{ matcher: 'Bash|PowerShell|Edit|Write|MultiEdit|AskUserQuestion', hooks: [fast('after-tool')] }],
     PostToolUseFailure: [{ matcher: 'Bash|PowerShell', hooks: [fast('after-tool')] }],
     // 收工检查的本机预算是 40 秒（lib/session-out.js 的 BUDGET_MS）：写明等 120 秒，不靠 Claude Code 的默认值
     Stop: [{ hooks: [Object.assign(hook('verify-gate.js'), { timeout: 120 })] }],

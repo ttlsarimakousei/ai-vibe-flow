@@ -5,6 +5,7 @@
  *   编译、测试命令失败：第一个错误、文件:行、前后 5 行源码（lib/fail-summary.js）
  *   改了 .sql、Mapper XML：和查库技能存的表结构对不上的表名、列名（lib/sql-check.js，只提醒）
  *   开始走 OpenSpec 了还没拿到规范：送规范（lib/stage-rules.js）
+ *   提问框里选了"开始实施"：送做任务那一段的规矩、"先存检查点"（answered，2026-12-29）
  * 放后台跑的命令（2026-12-28）：启动时拿到的是空的"成功"，不算通过也不算失败，跑完了由 lib/evidence.js 的 settle 按退出码结算。
  * 还记一笔"命令失败 → 改了文件 → 同一条命令再跑通过"，够条件的成经验规则候选（lib/fix-pass.js），不送话。
  */
@@ -27,8 +28,24 @@ function openspecHint() {
   if (kit) return '当前用的是项目自己装的 OpenSpec：套件用的 Node 是 ' + require('../lib/own-node').version() + '，套件自带的 OpenSpec ' + kit.version + ' 要 Node ' + kit.node + '，用不了。它不支持这条指令。' + check + '向用户说明：把 Node 升到 ' + kit.node.replace(/^>=\s*/, '') + ' 以上就会自动用套件自带的；不升 Node 就按原来的安装方式升级项目里的 OpenSpec。';
   return '当前用的是项目自己装的 OpenSpec（套件自带的那份不在，安装可能不完整），它不支持这条指令。' + check + '向用户说明：重装 vibe-kit 就会用套件自带的；或者按原来的安装方式升级项目里的 OpenSpec。';
 }
+/**
+ * 用户答完提问框（全量审核 B2）。选了"开始实施"这类开工的，把做任务那一段的规矩、"先存检查点"送给模型，它下一步就要动手了。
+ * 以前只在用户打字说开工时送，提问框的答案不经过开口钩子，这两样一直没送到；放在改代码前那道钩子里送，模型要等改完才看到。
+ * 只送话，不登记开工：这一刻会话记录里还没有这个答案（四个版本实测，docs/claude-code-facts.md），开工照旧由下一步的钩子按会话记录登记。
+ */
+function answered(j) {
+  const st = S.flowState(j); const got = j.tool_response && j.tool_response.answers;
+  if (!st.on || !got || typeof got !== 'object') return null;
+  const list = Object.entries(got).map(([q, a]) => ({ q, a: String(a == null ? '' : a) }));
+  if (!list.some((x) => require('../lib/session-voice').answerStartsApply(x))) return null;
+  // 老版本的选项"实施（每步问我）""人工接着做"：开工，但不开自动，不提醒存检查点
+  const manual = list.some((x) => S.autoAnswerOf(x.a, x.q) === 'off');
+  const text = require('../lib/stage-rules').stageRules(j, 'apply', { autoSwitch: !manual }, list.map((x) => x.q + ' ' + x.a).join('\n'));
+  return text ? { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: '[vibe-kit 提醒] ' + text } } : null;
+}
 function handle(j) {
   try {
+    if (String(j.tool_name || '') === 'AskUserQuestion') return answered(j);
     require('../lib/invocation').phase('登记操作许可');
     const launched = j.hook_event_name === 'PostToolUse' && !!S.backgroundId(j.tool_response);
     // 放后台的推送：启动就算用掉这次许可（以前就是这样），不然没跑完之前还能再推一次

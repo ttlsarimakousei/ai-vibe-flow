@@ -268,7 +268,9 @@ function startApply(j, qs, waited, found) {
   recordDecision(j, { kind: 'apply', title: qs.filter(isApplyQ).map((q) => q && q.question).join('；') || context, outcome: '等了 ' + waited + '没人答，到点替你开工了', chose: '开始实施 ' + names });
   // 同一个框里还有别的问题（复审 R2）：那几问照普通的到点规矩自己定，也记下来、让它登记定了什么（第 94 条）
   const rest = qs.length > 1 ? '这个提问框里别的问题你自己定：选你推荐的那一项，记进 revisions.md（起因：自动模式决定，用户没回）。' + askRecords(j, qs.filter((q) => !isApplyQ(q)).slice(0, 4), waited) : '';
-  return answer({ behavior: 'deny', message: '[vibe-kit] 开工那一问发出 ' + waited + '没人答，按"开始实施"替用户开工了（' + names + '）：接着做任务，照自动实施的规矩做完、审查、改、复审，同一个问题不要再问。' + rest + '最后交代时写一句"开工那一问你没回，到点开工了"。' });
+  // 做任务那一段的规矩、"先存检查点"：用户自己选的在 after-tool 送，这里没有答案，跟着这句话一起送（全量审核 B2）
+  let rules = ''; try { rules = require('../lib/stage-rules').stageRules(j, 'apply', { autoSwitch: true }, names); } catch (e) { rules = ''; }
+  return answer({ behavior: 'deny', message: '[vibe-kit] 开工那一问发出 ' + waited + '没人答，按"开始实施"替用户开工了（' + names + '）：接着做任务，照自动实施的规矩做完、审查、改、复审，同一个问题不要再问。' + rest + '最后交代时写一句"开工那一问你没回，到点开工了"。' + (rules ? '\n' + rules : '') });
 }
 
 /** 父进程（Claude Code 起的那层）还在不在。查不了按还在算 */
