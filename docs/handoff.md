@@ -9,16 +9,17 @@
 - 启动时只记代码指纹（`state/bg-verify.json`），按会话记录里的完成通知结算，退出码是 0、输出没写着没过的才算（`evidence.recordLaunch`、`settle`、`passed`，`session-transcript.taskOutcomes`）。
 - 顺带查出来没改的：前台跑、接了管道吞了退出码的，收工检查当跑过，在未结清单里。
 - 只跑了相关测试，全量回归等发版时跑。
-- 另一个会话在独立 worktree 里测套件在 Claude Code 2.1.358 上的兼容性，结果还没回来。
+- 2.1.358 的兼容性测完了，能升：五个探测、端到端六套在 2.1.358、2.1.289 上都过；2.1.316 本身、真的内网网关、全量回归没测。数据和六个新探针在分支 `claude/sweet-poitras-e792df`（三个提交，只有探针和文档，没推送、没合进 main；和 main 在 `docs/claude-code-facts.md` 末尾冲突，两节都留就行）。测出来的三处套件问题在未结清单"20261228 兼容性"。
 
 上一版是 20261203.2358（标签 v20261203.2358）。
 
 ## 待仓库主人做的
 
-- 要不要把这一批打包发版。
+- 先修"20261228 兼容性"三处再发版，还是现在就发；那个分支合不合进 main。
+- 内网升 2.1.358 之前，`settings.json` 的 `env`：都设 `CLAUDE_STREAM_IDLE_TIMEOUT_MS=1800000`；网关按模型名转发、自己没设过模型名的，设 `ANTHROPIC_MODEL`、`ANTHROPIC_DEFAULT_*_MODEL`（默认名字变成 `claude-opus-5-6`、`claude-sonnet-5-6`、`claude-haiku-5-5`）；网关只认 `x-api-key`、一直靠以前登录存下的 key 的，设 `ANTHROPIC_API_KEY`；模型名 Claude Code 不认识、真实窗口又比压缩线小的，改配置页"上下文上限"。
 - 内网 GitLab 发布 20261203.2358 如果还没做：从 0243 升上来的要重开 Claude Code，做到一半的变更要重跑一次用例。
 - 那台一条 git 要几秒的电脑，试试把 `git.exe` 和代码目录加进加密软件的排除名单。
-- 12-28 查的能集成的几项还没定：审查调用加长 `CLAUDE_STREAM_IDLE_TIMEOUT_MS`（可能对 #480、#507、#510 有用，要内网验证）、`/doctor prompt-audit` 审约定和技能、审查标出"改了自己的测试或验收命令"、`Interrupt` 钩子（2.1.335 起）、mods 试一个进度面板、OpenSpec 2.x（单独一版）。
+- 12-28 查的能集成的几项还没定：`/doctor prompt-audit` 审约定和技能、审查标出"改了自己的测试或验收命令"、`Interrupt` 钩子（2.1.335 起）、mods 试一个进度面板、OpenSpec 2.x（单独一版）。
 
 ## 要注意的
 
