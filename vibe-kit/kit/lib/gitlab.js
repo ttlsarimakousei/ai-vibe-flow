@@ -257,6 +257,7 @@ function explainGit(r, what) {
   if (r.missing) return what + '：这台电脑上找不到 git';
   if (/Host key verification failed/i.test(e)) return what + '：这台电脑还没用 SSH 连过 GitLab。先在终端里手动连一次、确认指纹（ssh -T git@GitLab的地址）';
   if (/Permission denied \(publickey|Permission denied, please try again|Too many authentication failures/i.test(e)) return what + '：SSH 密钥 GitLab 不认。这台电脑的公钥没登记到 GitLab，或者密钥带口令（后台没法输口令）';
+  if (/\b413\b|Request Entity Too Large|exceeds? .{0,40}(?:limit|maximum)|maximum allowed size|file size limit/i.test(e)) return what + '：GitLab 限制了一次推送或者单个文件的大小。安装包里带着自带的 Node（36 MB），让管理员把上限放到 100 MB 以上';
   if (/Authentication failed|could not read (Username|Password)|unable to get password|terminal prompts disabled|HTTP Basic: Access denied|\b401\b/i.test(e)) return what + '：没登录，或者令牌不对';
   if (/Could not resolve host|unable to access|Failed to connect|Connection refused|timed out|Couldn't connect|Connection closed|Network is unreachable|No route to host/i.test(e)) return what + '：连不上 GitLab';
   if (/not found|does not exist|does not appear to be a git repository|\b403\b|The requested URL returned error: 404|Could not read from remote/i.test(e)) return what + '：找不到仓库，或者没有权限';

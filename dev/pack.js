@@ -7,6 +7,7 @@
  *   node dev/pack.js --check-only        只做检查、重新生成依赖清单（kit/deps.json），不写版本号、不压缩、不留基线
  * 压缩用系统自带的 PowerShell（Compress-Archive），和以前的包一样；解压核对用系统自带的 tar。
  * 包里不该有的东西（state、feedback、config.json 这类运行时才有的）要是出现在源目录里，直接报错不打包：多半是测试跑到源目录里了。
+ * 自带的 Node（2026-12-28）：压缩之前把 dev/fetch-node.js 下好的官方包放进 kit/node/，打完拿走，源目录里不留；没下好、校验值不对不打包。
  * 依赖清单（K1-6）：随包的 node_modules 每个顶层包的名字、版本、要求的 Node、来源、内容哈希，查库执行器的编译记录，每次打包重新生成，随包带上
  * （kit/lib/deps.js）；查库执行器的 class 按编译记录核对是从现在的 DbRunner.java 编的（lib/db-runner-record.js），对不上不打包。
  */
@@ -38,7 +39,7 @@ const sha = (f) => crypto.createHash('sha1').update(fs.readFileSync(f)).digest('
 const RUNTIME = ['kit/secrets.json', 'kit/gitlab.json', 'kit/update', 'kit/issue-exports', 'secrets.json', 'gitlab.json', '.git', 'kit/state', 'kit/feedback', 'kit/lessons', 'kit/config.json', 'kit/local.json', 'kit/installed.json', 'kit/backup', 'kit/pristine', 'kit/router-data', 'router/config.json', 'router/router.pid', 'router/usage.json', 'kit/drivers', 'kit/drivers.json', 'kit/user'];
 const stray = RUNTIME.filter((r) => fs.existsSync(path.join(SRC, r)));
 if (stray.length) fail('源目录里有运行时才该有的东西：' + stray.join('、') + '。多半是测试跑到源目录里了，清掉再打包');
-for (const need of ['kit/lib/plain-scope.js', 'kit/lib/auto-decisions.js', 'kit/tools/decided.js', 'kit/lib/explore-panel.js', 'kit/lib/login.js', 'kit/tools/login.js', 'kit/lib/spec-validate.js', 'kit/lib/plan-link.js', 'kit/lib/big-task.js', 'kit/lib/auto-run.js', 'kit/lib/guard-explore.js', 'kit/lib/session-state.js', 'kit/lib/session-transcript.js', 'kit/lib/session-config.js', 'kit/lib/session-flow.js', 'kit/lib/session-voice.js', 'kit/lib/session-out.js', 'kit/lib/session-projects.js', 'kit/lib/session-proposal.js', 'kit/lib/session-plan.js', 'kit/lib/session-review.js', 'kit/lib/session-kitfiles.js', 'kit/lib/shell-words.js', 'kit/lib/guard-git.js', 'kit/lib/guard-kit.js', 'kit/lib/guard-process.js', 'kit/lib/guard-archive.js', 'kit/lib/apply-scope.js', 'kit/lib/entry-check.js', 'kit/lib/evidence.js', 'kit/lib/feedback.js', 'kit/lib/invocation.js', 'kit/lib/local-backup.js', 'kit/lib/permissions.js', 'kit/lib/readiness.js', 'kit/lib/redact.js', 'kit/lib/review-runner.js', 'kit/lib/task-types.js', 'kit/lib/work-sessions.js', 'kit/lib/workflow.js', 'kit/lib/workspace.js', 'kit/hooks/after-tool.js', 'kit/tools/review.js', 'kit/tools/workflow.js', 'kit/hooks/guard-read.js', 'kit/.ignore', 'publish.js', '发布到 GitLab（双击我）.bat', '.gitattributes', 'kit/lib/gitlab.js', 'kit/lib/updater.js', 'kit/lib/issues.js', 'install.js', 'README.md', '更新说明.md',
+for (const need of ['kit/lib/own-node.js', 'kit/lib/command-rewrite.js', 'kit/node/node.json', 'kit/lib/plain-scope.js', 'kit/lib/auto-decisions.js', 'kit/tools/decided.js', 'kit/lib/explore-panel.js', 'kit/lib/login.js', 'kit/tools/login.js', 'kit/lib/spec-validate.js', 'kit/lib/plan-link.js', 'kit/lib/big-task.js', 'kit/lib/auto-run.js', 'kit/lib/guard-explore.js', 'kit/lib/session-state.js', 'kit/lib/session-transcript.js', 'kit/lib/session-config.js', 'kit/lib/session-flow.js', 'kit/lib/session-voice.js', 'kit/lib/session-out.js', 'kit/lib/session-projects.js', 'kit/lib/session-proposal.js', 'kit/lib/session-plan.js', 'kit/lib/session-review.js', 'kit/lib/session-kitfiles.js', 'kit/lib/shell-words.js', 'kit/lib/guard-git.js', 'kit/lib/guard-kit.js', 'kit/lib/guard-process.js', 'kit/lib/guard-archive.js', 'kit/lib/apply-scope.js', 'kit/lib/entry-check.js', 'kit/lib/evidence.js', 'kit/lib/feedback.js', 'kit/lib/invocation.js', 'kit/lib/local-backup.js', 'kit/lib/permissions.js', 'kit/lib/readiness.js', 'kit/lib/redact.js', 'kit/lib/review-runner.js', 'kit/lib/task-types.js', 'kit/lib/work-sessions.js', 'kit/lib/workflow.js', 'kit/lib/workspace.js', 'kit/hooks/after-tool.js', 'kit/tools/review.js', 'kit/tools/workflow.js', 'kit/hooks/guard-read.js', 'kit/.ignore', 'publish.js', '发布到 GitLab（双击我）.bat', '.gitattributes', 'kit/lib/gitlab.js', 'kit/lib/updater.js', 'kit/lib/issues.js', 'install.js', 'README.md', '更新说明.md',
   '手册/保护和放行.md', '手册/审查和自测.md', '手册/提交和推送.md', '手册/开关一览.md', '手册/查库和redis.md', '手册/自动更新和上报.md', '手册/上下文和token.md', '手册/配置页.md', '手册/项目说明和自动探索.md',
   '安装（双击我）.bat', 'settings.fragment.json', 'claude/CLAUDE.md', 'kit/lib/session.js', 'kit/lib/flow-policy.js', 'kit/lib/review-facts.js', 'kit/review-prompt.md', 'kit/lib/openspec.js', 'kit/openspec/package.json', 'kit/openspec/node_modules/@fission-ai/openspec/bin/openspec.js', 'kit/lib/lessons.js', 'kit/tools/lesson.js', 'kit/ui/ui.html', 'kit/ui/kit-api.js', 'kit/ui/kit-worker.js', 'kit/lib/config-page.js', 'kit/lib/router-retire.js', 'kit/lib/guard-mcp.js', 'kit/page/node_modules/playwright-core/package.json', 'kit/page/node_modules/pixelmatch/package.json', 'kit/page/node_modules/pngjs/package.json', 'kit/lib/deps.js', 'claude/skills/vk-db-crud/scripts/runner/DbRunner.build.json', 'kit/lib/drivers.js', 'kit/lib/discover.js', 'kit/lib/onboard.js', 'kit/lib/toolstats.js', 'kit/lib/proposal-files.js', 'kit/lib/state-store.js', 'kit/lib/intent.js', 'kit/lib/connection-lifecycle.js', 'kit/tools/drivers.js', 'kit/tools/onboard.js', // source-hint.js 是个空壳，但不能没有：20260930.1505 和更早的版本自动更新到新版时，装后自检（跑的是旧版的代码）要载它，载不到就装回旧版，永远升不上来
   'kit/hooks/source-hint.js', 'kit/hooks/guard-push.js', 'kit/hooks/review-stop.js', 'kit/hooks/ask-timeout.js','claude/commands/vk-go.md', 'claude/commands/vk-resume.md', 'claude/commands/vk-config.md', 'claude/commands/vk-fix.md', 'kit/lib/perf.js', 'kit/lib/report.js', 'kit/lib/outputs.js', 'kit/lib/archive-extract.js', 'kit/lib/tidy.js', 'kit/tools/skills-check.js', 'kit/lib/usage.js', 'kit/tools/diagnose.js', 'kit/page/probe-run.js',
@@ -158,7 +159,16 @@ if (!notes.includes('## ' + version + '（最新）')) fail('《更新说明.md�
 if (!notes.includes('内容 `' + version + '` | 最新版')) fail('《更新说明.md》"先看你装的是哪一版"那张表里没有把 ' + version + ' 标成最新版');
 console.log('  [OK] 版本号 ' + version);
 
-// 4. 压缩
+// 4. 压缩。先把自带的 Node 放进源目录（fail 是直接退出的，所以收拾放在退出时）
+const nodeSpec = JSON.parse(fs.readFileSync(path.join(SRC, 'kit', 'node', 'node.json'), 'utf8'));
+const nodeZip = path.join(SRC, 'kit', 'node', nodeSpec.file);
+{
+  const from = require('./fetch-node').cached();
+  if (!from) fail('自带的 Node 还没下好，先跑 node dev/fetch-node.js');
+  process.on('exit', () => { try { fs.unlinkSync(nodeZip); } catch (e) { /* 没放进去 */ } });
+  fs.copyFileSync(from, nodeZip);
+  console.log('  [OK] 自带的 Node ' + nodeSpec.version + '：官方的包，校验值核对过');
+}
 const all = walk(SRC, '', []);
 // 包名带完整的版本号（年月日.时分）：一天发好几版时，光看文件名就分得清。只带日期的话几版都叫同一个名字
 const zip = path.join(REPO, 'vibe-kit-' + version + '.zip');
@@ -192,7 +202,7 @@ const keep = path.join(baseDir, version, 'vibe-kit');
 fs.rmSync(path.join(baseDir, version), { recursive: true, force: true });
 for (const f of all) {
   // 依赖清单不留：基线不带 node_modules，测试拿基线拼旧版的安装包时只放几个占位，带着清单旧版的安装器会说包不完整
-  if (/(^|\/)node_modules\//.test(f) || f === 'kit/deps.json') continue;
+  if (/(^|\/)node_modules\//.test(f) || f === 'kit/deps.json' || f === 'kit/node/' + nodeSpec.file) continue;
   fs.mkdirSync(path.dirname(path.join(keep, f)), { recursive: true });
   fs.copyFileSync(path.join(SRC, f), path.join(keep, f));
 }

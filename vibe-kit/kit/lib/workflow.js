@@ -109,7 +109,7 @@ function archiveCheck(root, name) {
       if (c.archived) continue;
       // 自带的用不了（Node 版本不够）退回用户自己装的，和钩子改写命令的规矩一样
       const opts = { cwd: tmp, encoding: 'utf8', windowsHide: true, timeout: 120000, input: '', env: Object.assign({}, process.env, { OPENSPEC_TELEMETRY: '0' }) };
-      const r = O.usable() ? require('child_process').spawnSync(process.execPath, [O.BIN, 'archive', c.name, '-y'], opts) : require('child_process').spawnSync('openspec archive ' + c.name + ' -y', Object.assign({ shell: true }, opts));
+      const r = O.usable() ? require('child_process').spawnSync(require('./own-node').exe(), [O.BIN, 'archive', c.name, '-y'], opts) : require('child_process').spawnSync('openspec archive ' + c.name + ' -y', Object.assign({ shell: true }, opts));
       if (r.status !== 0) { failed.push({ change: c.name, why: String(r.stdout || '').concat(r.stderr || '').replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^(at |Node\.js v|\}$)/.test(l)).slice(-5).join(' ').slice(0, 400) }); break; }
     }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }

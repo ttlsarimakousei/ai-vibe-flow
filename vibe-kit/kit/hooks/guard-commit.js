@@ -448,7 +448,22 @@ function check(j) {
  * 用 PreToolUse 的 updatedInput 改写，2.1.120、2.1.259、2.1.289 实测都支持。项目还没初始化 OpenSpec 的先初始化。
  * 检查拦下、要问的照旧（不改写）；自带的用不了（Node 版本不够）、出错，都让原命令照常跑
  */
-function handle(j) {
+function handle(j) { return useOwnNode(j, handleCd(j)); }
+/**
+ * 检查都过了、照常放行（或者要用户点一下）的命令：里面跑套件脚本的 node 换成套件自带的那份（lib/own-node.js，仓库主人 2026-12-28 定的）。
+ * 放在最后一步：前面的检查、别的改写（cd、openspec、审查的超时）都按 node … 看。拦下的不动；出错让原命令照常跑
+ */
+function useOwnNode(j, o) {
+  try {
+    if (!j || !/^(Bash|PowerShell)$/.test(String(j.tool_name || ''))) return o;
+    const hs = (o && o.hookSpecificOutput) || {};
+    if (o && (o.decision === 'block' || hs.permissionDecision === 'deny')) return o;
+    const input = hs.updatedInput || j.tool_input || {};
+    const next = require('../lib/own-node').rewrite(String(input.command || ''), j.tool_name === 'PowerShell');
+    return next ? Object.assign({}, o || {}, { hookSpecificOutput: Object.assign({ hookEventName: 'PreToolUse' }, hs, { updatedInput: Object.assign({}, input, { command: next }) }) }) : o;
+  } catch (e) { try { feedback.recordHookError('guard-commit 换自带的 Node', j, e); } catch (x) { /* 记不了也放行 */ } return o; }
+}
+function handleCd(j) {
   // cd 串着 git、cd 到当前目录的：改成不用 cd 的写法再查一遍，过了就照改写后的跑，不拦下让模型重发（第 71 条第 1 点，lib/guard-process.js 的 cdRewrite）
   if (j && j.tool_name === 'Bash') {
     let next = '';

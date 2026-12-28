@@ -80,6 +80,12 @@ function fixedIssues(version) {
   console.log('vibe-kit：发布到 GitLab' + (DRY ? '（只看不推）' : ''));
   // ---------- 这个目录是不是一个完整的安装包 ----------
   for (const f of ['install.js', 'settings.fragment.json', 'kit/VERSION', 'kit/lib/gitlab.js', 'kit/lib/updater.js', 'claude/CLAUDE.md', '更新说明.md']) if (!fs.existsSync(path.join(SRC, f))) stop('这里不是一个完整的安装包：缺 ' + f + '。要在解压出来的安装包目录里运行');
+  // 自带的 Node：少了它，没装 Node 的同事装不上；换套件版本时字节不能变，不然每台电脑都要再下 36 MB
+  {
+    let n = null; try { n = JSON.parse(readText(path.join(SRC, 'kit', 'node', 'node.json'))); } catch (e) { n = null; }
+    const f = n && n.file ? path.join(SRC, 'kit', 'node', n.file) : '';
+    if (n && (!fs.existsSync(f) || require('crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex') !== n.sha256)) stop('自带的 Node（kit/node/' + n.file + '）' + (fs.existsSync(f) ? '和记录的校验值对不上' : '不在') + '：压缩包没解压完整，或者被杀毒软件删了。重新解压一次');
+  }
   const version = readText(path.join(SRC, 'kit', 'VERSION'));
   if (!VERSION_RE.test(version)) stop('版本号不对（kit/VERSION 里是"' + version + '"），应该像 20260928.1700。这个包不是打包脚本打出来的');
   if (!new RegExp('^##\\s+' + version.replace('.', '\\.'), 'm').test(readText(path.join(SRC, '更新说明.md')))) stop('《更新说明.md》里没有 ' + version + ' 这一版的说明。先写上这一版改了什么');

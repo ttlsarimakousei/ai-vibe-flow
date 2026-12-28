@@ -10,11 +10,22 @@ if not exist "%~dp0kit\hooks" (
   pause
   exit /b 1
 )
-node -v >nul 2>nul
-if errorlevel 1 (
-  echo Ã»ÕÒµ½ node¡£ÐèÒªÏÈ×° Node 18 ÒÔÉÏ£¬»òÕß°ÑËü¼Ó½ø PATH¡£
-  pause
-  exit /b 1
+rem ÓÃÄÄ¸ö Node£º×°ºÃµÄ×Ô´øÄÇ·Ý£»Ã»ÓÐ¾Í´Ó°üÀï½âÒ»·Ýµ½ÁÙÊ±Ä¿Â¼£»½â²»³öÀ´ÔÙÓÃµçÄÔÉÏ×°µÄ
+set "VKNODE="
+set "VKZIP="
+set "VKOUT="
+for /d %%d in ("%USERPROFILE%\.claude\vibe-kit\node\v*") do if exist "%%d\node.exe" set "VKNODE=%%d\node.exe"
+if defined VKNODE "%VKNODE%" -v >nul 2>nul || set "VKNODE="
+if not defined VKNODE call :unpack
+if not defined VKNODE (
+  node -v >nul 2>nul
+  if errorlevel 1 (
+    echo °üÀï×Ô´øµÄ Node ½â²»³öÀ´£¬µçÄÔÉÏÒ²Ã»×° Node£¬·¢²¼²»ÁË¡£
+    echo ¶à°ëÊÇÑ¹Ëõ°üÃ»½âÑ¹ÍêÕû£¬»òÕß±»É±¶¾¡¢¼ÓÃÜÈí¼þÀ¹ÁË£ºÖØÐÂ½âÑ¹Ò»´Î£¬ÈÃËü·ÅÐÐÕâ¸öÎÄ¼þ¼Ð£¬ÔÙË«»÷¡£
+    pause
+    exit /b 1
+  )
+  set "VKNODE=node"
 )
 git --version >nul 2>nul
 if errorlevel 1 (
@@ -27,6 +38,19 @@ echo ËüÏÈÔÚÕâÌ¨µçÄÔÉÏ×°Ò»±é£¬ÔÙ°Ñ°²×°°ü·¢²¼µ½ÍÅ¶ÓµÄ GitLab ²Ö¿â£¬Í¬ÊÂµÄµçÄÔ»á¸ú×
 echo ²»Ïë·¢²¼£¬ÏÖÔÚÖ±½Ó¹ØµôÕâ¸ö´°¿Ú¡£
 echo.
 pause
-node "%~dp0publish.js" %*
+"%VKNODE%" "%~dp0publish.js" %*
+if defined VKOUT rmdir /s /q "%VKOUT%" >nul 2>nul
 echo.
 pause
+exit /b
+
+:unpack
+for %%z in ("%~dp0kit\node\node-v*-win-x64.zip") do set "VKZIP=%%~fz"
+if not defined VKZIP exit /b
+set "VKOUT=%TEMP%\vibe-kit-node-%RANDOM%"
+mkdir "%VKOUT%" >nul 2>nul
+echo ÏÈ½â¿ª°üÀï×Ô´øµÄ Node£¬Òª¼¸Ãë¡­¡­
+"%SystemRoot%\System32\tar.exe" -xf "%VKZIP%" -C "%VKOUT%" --strip-components=1 */node.exe >nul 2>nul
+if not exist "%VKOUT%\node.exe" powershell -NoProfile -NonInteractive -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead($env:VKZIP); $e=@($z.Entries | Where-Object { $_.Name -eq 'node.exe' })[0]; [IO.Compression.ZipFileExtensions]::ExtractToFile($e, (Join-Path $env:VKOUT 'node.exe'), $true); $z.Dispose()" >nul 2>nul
+"%VKOUT%\node.exe" -v >nul 2>nul && set "VKNODE=%VKOUT%\node.exe"
+exit /b

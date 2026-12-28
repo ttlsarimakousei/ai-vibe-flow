@@ -100,6 +100,8 @@ function cli(handle, opts) {
   process.stdin.on('end', () => {
     let j = {};
     try { j = JSON.parse(raw || '{}'); } catch (e) { process.exit(0); }
+    // 跑套件脚本的 node 执行前换成了自带的那份，PostToolUse 收到的是换过的：还原成 node …，后面的判断照旧（lib/own-node.js）
+    try { const c = j.tool_input && j.tool_input.command; if (typeof c === 'string' && /node\.exe/i.test(c)) j.tool_input = Object.assign({}, j.tool_input, { command: require('./own-node').normalize(c) }); } catch (e) { /* 还原不了：照收到的判断 */ }
     const print = (out) => {
       if (out == null || out === '') return;
       const text = typeof out === 'string' ? out : JSON.stringify(out);

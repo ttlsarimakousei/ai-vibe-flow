@@ -43,6 +43,8 @@ function cleanLocal(x) {
   return { jdks, defaultJdk: pick(str(x && x.defaultJdk), jdks), mavens, defaultMaven: pick(str(x && x.defaultMaven), mavens), tomcats: pairs(x && x.tomcats), notes: str(x && x.notes).slice(0, 2000) };
 }
 /** 清洗配置。base 是"不合法时用什么"：不给就是默认值；保存时给文件里现在的值，传进来的乱写的项保持原样，不会被改回默认 */
+/** 套件用的是自带的 Node 还是电脑上的（lib/own-node.js 的 info）。"用套件自带的 Node"那个开关下面显示 */
+function nodeInfo(kitDir) { try { return require(path.join(kitDir, 'lib', 'own-node.js')).info(); } catch (e) { return null; } }
 /** 自带的 OpenSpec 是哪一版、这台电脑能不能用（Node 版本够不够）。"套件说明"页上显示 */
 function openspecInfo(kitDir) {
   try { const O = require(path.join(kitDir, 'lib', 'openspec.js')); const i = O.info(); return i ? { version: i.version, node: i.node, usable: O.usable() } : null; } catch (e) { return null; }
@@ -247,7 +249,7 @@ async function handle(method, url, body, kitDir) {
     const seal = readJson(path.join(kitDir, 'state', 'config-seal.json'), {});
     const tampered = [];
     for (const [k, label] of [['autoRequirements', '需求自动模式'], ['autoApply', 'Apply 自动模式']]) if (config[k] === true && seal[k] === false) tampered.push('打开“' + label + '”');
-    return { installed, kitDir, local: cleanLocal(readJson(localFile, EMPTY_LOCAL)), config, tampered, openspec: openspecInfo(kitDir), notice: installNotice(kitDir) };
+    return { installed, kitDir, local: cleanLocal(readJson(localFile, EMPTY_LOCAL)), config, tampered, openspec: openspecInfo(kitDir), node: nodeInfo(kitDir), notice: installNotice(kitDir) };
   }
   // 安装时覆盖了你改过的东西、挪了你的补充（安装器写在 state/install-done.json 的 notice）：页面上点"知道了"之后不再提示
   if (method === 'POST' && url === '/api/kit/notice') {

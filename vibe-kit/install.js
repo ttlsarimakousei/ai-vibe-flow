@@ -1,6 +1,7 @@
 'use strict';
 /*
  * vibe-kit 安装脚本：约定、规范、技能、审查代理、钩子、状态栏、看页面的执行器，装进 ~/.claude。
+ * 用哪个 Node 跑都行（18 以上）：装的时候从包里解出自带的那份，之后套件都用它（lib/own-node.js）。没装 Node 的电脑双击"安装（双击我）.bat"，它先把自带的解到临时目录再跑这里。
  *   node install.js             安装或更新（从安装包目录运行）。以前装过模型路由的，手动安装装完当场收回（lib/router-retire.js）；
  *                               自动更新时等新代码第一次跑 session-start 再收：自检不过装回旧版时路由还在
  *   node install.js --sync      只根据 ~/.claude/vibe-kit 里的约定、规范、你的补充（user/）和本机环境（local.json）重新生成全局约定
@@ -386,11 +387,14 @@ function javaToolOptions(sys, kit) {
   const add = String(kit).split(/\s+/).filter((t) => t && !have.has(t.split('=')[0]));
   return add.length ? s + ' ' + add.join(' ') : s;
 }
-/** hooksOnly：只重新登记钩子（--sync 时用），不碰状态栏、权限；跟着配置页的开关走的三项照样管："自动记忆"那一项环境变量、自动压缩的窗口、关掉 Claude Code 自带的自动模式 */
+/** 套件自带的 Node（lib/own-node.js）。这台电脑上装着的那份套件里没有这个文件（从老版本卸载）时返回 null */
+function ownNode() { try { return require(path.join(KIT, 'lib', 'own-node.js')); } catch (e) { return null; } }
+/** settings.json 里登记的命令：用自带的 Node 跑，起不来再用电脑上的 */
+function kitCommand(rel) { const p = path.join(KIT, rel).split(path.sep).join('/'); const N = ownNode(); return N && N.hookCommand ? N.hookCommand(p) : 'node "' + p + '"'; }
+/** hooksOnly：只重新登记钩子（--sync 时用），不碰权限，状态栏只跟着换用哪个 Node；跟着配置页的开关走的三项照样管："自动记忆"那一项环境变量、自动压缩的窗口、关掉 Claude Code 自带的自动模式 */
 function mergeSettings(s, remove, hooksOnly) {
   const before = JSON.stringify(s);
-  const kitPath = (rel) => path.join(KIT, rel).split(path.sep).join('/');
-  const hook = (file) => ({ type: 'command', command: 'node "' + kitPath('hooks/' + file) + '"' });
+  const hook = (file) => ({ type: 'command', command: kitCommand('hooks/' + file) });
   const fast = (name) => hook(name + '.js');
   const OURS = {
     // 改文件的三个检查（套件文件不许改、编码保护、OpenSpec 门槛）合成一个入口 pre-edit：一次编辑只起一个进程（或只发一次请求）
@@ -430,6 +434,7 @@ function mergeSettings(s, remove, hooksOnly) {
   if (hooksOnly) {
     // --sync（配置页保存开关时走这里）：自动记忆的开关也跟着走
     const man0 = readManifest();
+    if (isObj(s.statusLine) && String(s.statusLine.command || '').includes('vibe-kit/statusline.js')) s.statusLine.command = kitCommand('statusline.js');
     const am = applyAutoMemory(s, man0);
     const ac = applyAutoCompact(s, man0, false);
     const manBefore = JSON.stringify(man0.disableAutoMode);
@@ -446,7 +451,7 @@ function mergeSettings(s, remove, hooksOnly) {
   const mine = isObj(s.statusLine) && String(s.statusLine.command || '').includes('vibe-kit/statusline.js');
   if (remove) { if (mine) delete s.statusLine; }
   // refreshInterval：没有新消息的时候也 10 秒刷新一次（步骤条、自动开没开，实测 2.1.120、2.1.289 都准）
-  else if (!s.statusLine || mine) s.statusLine = { type: 'command', command: 'node "' + kitPath('statusline.js') + '"', refreshInterval: 10 };
+  else if (!s.statusLine || mine) s.statusLine = { type: 'command', command: kitCommand('statusline.js'), refreshInterval: 10 };
   else console.log('  [!] 你已经配了别的状态栏，没有覆盖。想用这个，把 settings.json 里的 statusLine 删掉再装一次');
 
   const man = readManifest();
@@ -818,6 +823,12 @@ if (mode === 'uninstall') {
     // 基础约定你改过（和装进去的原样不一样）：删之前先备份
     const kitMd = path.join(KIT, 'CLAUDE.md');
     if (fs.existsSync(kitMd) && !same(kitMd, path.join(KIT, 'pristine', 'CLAUDE.md'))) console.log('  [!] 你改过 ' + kitMd + '，删除前备份在 ' + backup(kitMd, 'vibe-kit/CLAUDE.md'));
+    // 配置页开着的话是个后台进程，拿自带的 Node 跑着：先关掉，不然 node.exe 删不掉。问一声确实是这份套件的配置页才关，进程号可能已经是别人的了
+    try {
+      const st = JSON.parse(fs.readFileSync(path.join(KIT, 'state', 'config-page.json'), 'utf8'));
+      const who = await new Promise((ok) => { const r = require('http').get({ host: '127.0.0.1', port: st.port, path: '/api/ping', timeout: 800, agent: false }, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => { try { ok(JSON.parse(b)); } catch (e) { ok(null); } }); }); r.on('timeout', () => r.destroy()); r.on('error', () => ok(null)); });
+      if (who && who.app === 'vibe-kit-config' && path.resolve(String(who.kit)) === path.resolve(KIT) && st.pid !== process.pid) process.kill(st.pid);
+    } catch (e) { /* 没开着 */ }
     // results：老版本看页面的执行器没写 --out 时把结果放在这里
     // update：自动更新从仓库拉下来的暂存处和日志
     for (const n of ['page', 'openspec', 'hooks', 'tools', 'lib', 'ui', 'router', 'state', 'pristine', 'results', 'update', '.ignore', 'statusline.js', 'CLAUDE.md', 'installed.json', 'settings.fragment.json', 'VERSION', 'install.js', 'deps.json', 'hook-rules.md']) removeDir(path.join(KIT, n));
@@ -830,6 +841,8 @@ if (mode === 'uninstall') {
     }
     // 经验规则是你攒下来的，Claude Code 自己会加载它们，和套件装没装无关：留着
     try { const rd = path.join(CLAUDE, 'rules'); const n = fs.readdirSync(rd).filter((f) => /^(vk|ttls|vibe)-lessons-.*\.md$/i.test(f)).length; if (n) console.log('  用户级的经验规则也留着（' + rd + ' 里的 vk-lessons-*.md，' + n + ' 个文件）：Claude Code 自己会按文件类型加载，不想要就手动删掉。各个项目里的 .claude/rules/vk-lessons-*.md 跟着仓库走，没有动'); } catch (e) { /* 没有规则目录 */ }
+    // 自带的 Node 放在最后收：卸载程序多半就是它在跑，删不掉自己，交给一个后台的命令，这个进程一退就删
+    try { const N = ownNode(); const busy = N ? N.removeAll() : removeDir(path.join(KIT, 'node')); if (busy) console.log('  [!] 还有 ' + busy + ' 个后台进程用着自带的 Node（多半是 devserver 起着的服务），它们停了以后手动删掉 ' + path.join(KIT, 'node')); } catch (e) { console.log('  [!] 自带的 Node 没删掉（' + (e && e.message) + '），手动删掉 ' + path.join(KIT, 'node')); }
     process.exit(0);
   };
   finish();
@@ -922,9 +935,6 @@ if (mode === 'install') {
       console.log('  [X] 安装包不完整：' + [c.missing.length ? '缺 ' + c.missing.slice(0, 5).map((r) => 'kit/' + r).join('、') + (c.missing.length > 5 ? ' 等 ' + c.missing.length + ' 个包' : '') : '', c.mismatched.length ? '和依赖清单对不上 ' + c.mismatched.slice(0, 3).map((r) => 'kit/' + r).join('、') : ''].filter(Boolean).join('；') + '。重新拷一份完整的包');
       process.exit(1);
     }
-    const gaps = D.nodeGaps(depMan);
-    const top = gaps.map((g) => g.min).filter(Boolean).sort((a, b) => (D.satisfies(a, '>=' + b) ? 1 : -1)).pop();
-    if (gaps.length) console.log('  [!] 这台电脑的 Node 是 ' + process.versions.node + '：' + gaps.map((g) => g.label + '要 Node ' + g.node + '，' + g.without).join('；') + (top ? '。要用就把 Node 升到 ' + top + ' 以上' : ''));
   } else {
     if (major < 20) console.log('  [!] 这台电脑的 Node 是 ' + process.versions.node + '：套件能装，但看页面（/vk-see-page）要 Node 20 以上，用不了；要看页面就把 Node 升到 20 以上');
     for (const dep of ['pixelmatch', 'pngjs', 'playwright-core']) {
@@ -941,8 +951,28 @@ if (mode === 'install') {
   // 自带的 OpenSpec、看页面的依赖整个换新：换版本时不留上一版的旧文件（拷贝只覆盖，新旧文件混在一起会坏）
   removeDirQuiet(path.join(KIT, 'openspec'));
   removeDirQuiet(path.join(KIT, 'page', 'node_modules'));
-  // user/ 是你自己的约定和规范：安装包里就算带了也不拷（打包时也查）
-  copyDir(path.join(SRC, 'kit'), KIT, ['VERSION', 'user']);
+  // user/ 是你自己的约定和规范：安装包里就算带了也不拷（打包时也查）。node/ 单独装：只解出 node.exe，不拷 36 MB 的压缩包
+  copyDir(path.join(SRC, 'kit'), KIT, ['VERSION', 'user', 'node']);
+  if (fs.existsSync(path.join(SRC, 'kit', 'node', 'node.json'))) { fs.mkdirSync(path.join(KIT, 'node'), { recursive: true }); copyFile(path.join(SRC, 'kit', 'node', 'node.json'), path.join(KIT, 'node', 'node.json')); }
+  // 自带的 Node（仓库主人 2026-12-28 定的"套件全用自带的"）：要在登记钩子、生成 OpenSpec 的技能之前装好
+  {
+    const N = ownNode(); const r = N ? N.setup(path.join(SRC, 'kit')) : { state: 'none' };
+    const sw = r.state === 'ready' ? N.applySwitch() : '';
+    if (sw === 'on') console.log('  [OK] 自带的 Node ' + r.version + '：钩子、状态栏、工具、配置页、OpenSpec、看页面都用它。你项目自己的 npm、node 照旧用电脑上装的');
+    else if (sw === 'off') console.log('  [OK] 自带的 Node ' + r.version + ' 装好了，你在配置页关着它，照旧用电脑上的 ' + N.hostVersion());
+    else if (sw === 'forced') console.log('  [!] 你在配置页关着"用自带的 Node"，但这台电脑上没有 18 以上的 Node，关了套件就全停了，所以照旧用自带的 ' + r.version);
+    else if (r.state === 'failed') { const say = '自带的 Node ' + r.version + ' 没用上（' + r.why + '），' + (N.active() ? '照旧用上次装的 ' + N.version() : '用电脑上的 ' + process.versions.node); console.log('  [!] ' + say); noticeItems.push(say + '。多半是杀毒或者公司的加密软件拦了：让它放行 ' + N.DIR + '，再装一次'); }
+    if (r.warn) { console.log('  [!] 自带的 Node：' + r.warn); noticeItems.push('自带的 Node：' + r.warn); }
+    // 自带的用不了、电脑上也没有：钩子登记成什么都跑不起来（新版 Claude Code 还会因为钩子报错拦下每条命令），不往下装（复审 1）
+    if (N && !N.active() && !N.hostUsable()) {
+      console.log('  [X] 自带的 Node 用不了' + (r.why ? '（' + r.why + '）' : '') + '，电脑上也没装 18 以上的 Node，钩子没有东西能跑，没有登记。让杀毒、加密软件放行 ' + N.DIR + ' 再装一次，或者先装 Node 再装');
+      process.exit(1);
+    }
+    // 组件要的 Node 够不够，按套件会用的那个算
+    const gaps = D && depMan ? D.nodeGaps(depMan, N ? N.version() : undefined) : [];
+    const top = gaps.map((g) => g.min).filter(Boolean).sort((a, b) => (D.satisfies(a, '>=' + b) ? 1 : -1)).pop();
+    if (gaps.length) console.log('  [!] 套件用的 Node 是 ' + (N ? N.version() : process.versions.node) + '：' + gaps.map((g) => g.label + '要 Node ' + g.node + '，' + g.without).join('；') + (top ? '。要用就把 Node 升到 ' + top + ' 以上' : ''));
+  }
   // 新版删掉了的文件：拷贝不会删，旧版留下的要清掉（自检会挨个载 lib 下的每个文件）。hooks 下的文件不删（AGENTS.md 硬规矩第 11 条）
   for (const rel of DROPPED_FILES) { try { fs.unlinkSync(path.join(KIT, rel)); } catch (e) { /* 没有 */ } }
   // 老版本留下的状态文件（第 73 条升级残留）：路由还在的等 router-retire 收，它要读
@@ -1192,6 +1222,8 @@ if (mode === 'install') {
 }
 
 async function finishInstall() {
+// 配置页的"用自带的 Node"改了：先定下用哪个，下面登记钩子照它写
+if (mode === 'sync') { try { const N = ownNode(); if (N && N.applySwitch() === 'forced') console.log('  [!] 这台电脑上没有 18 以上的 Node，关了自带的套件就全停了，所以照旧用自带的 ' + N.version()); } catch (e) { /* 定不了：照上次的 */ } }
 if (!fs.existsSync(path.join(KIT, 'CLAUDE.md'))) { console.log('  [X] 还没安装过。到安装包目录里运行 node install.js'); process.exit(1); }
 // --sync（配置页保存开关、本机环境也走这里）：全局 CLAUDE.md 不是 UTF-8 就什么都不动
 if (mode === 'sync' && readGlobalMd().text === null) { explainNotUtf8('这次什么都没动：开关和本机环境已经存下了，但全局约定和钩子登记还是上次生成的，套件其余部分照常工作。转好之后运行 node "' + path.join(KIT, 'install.js') + '" --sync。'); process.exit(1); }

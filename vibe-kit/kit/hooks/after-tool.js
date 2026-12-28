@@ -24,7 +24,7 @@ function openspecHint() {
   try { const O = require('../lib/openspec'); bundled = O.usable(); kit = O.info(); } catch (e) { bundled = false; kit = null; }
   const check = '先运行 openspec --version 和 openspec --help 核对版本与可用命令，按 help 里有的指令改写。不要重复执行不支持的指令。';
   if (bundled) return '当前 OpenSpec（套件自带的 ' + kit.version + '）不支持这条指令。' + check;
-  if (kit) return '当前用的是项目自己装的 OpenSpec：这台电脑的 Node 是 ' + process.versions.node + '，套件自带的 OpenSpec ' + kit.version + ' 要 Node ' + kit.node + '，用不了。它不支持这条指令。' + check + '向用户说明：把 Node 升到 ' + kit.node.replace(/^>=\s*/, '') + ' 以上就会自动用套件自带的；不升 Node 就按原来的安装方式升级项目里的 OpenSpec。';
+  if (kit) return '当前用的是项目自己装的 OpenSpec：套件用的 Node 是 ' + require('../lib/own-node').version() + '，套件自带的 OpenSpec ' + kit.version + ' 要 Node ' + kit.node + '，用不了。它不支持这条指令。' + check + '向用户说明：把 Node 升到 ' + kit.node.replace(/^>=\s*/, '') + ' 以上就会自动用套件自带的；不升 Node 就按原来的安装方式升级项目里的 OpenSpec。';
   return '当前用的是项目自己装的 OpenSpec（套件自带的那份不在，安装可能不完整），它不支持这条指令。' + check + '向用户说明：重装 vibe-kit 就会用套件自带的；或者按原来的安装方式升级项目里的 OpenSpec。';
 }
 function handle(j) {

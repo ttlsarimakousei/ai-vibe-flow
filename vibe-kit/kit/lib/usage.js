@@ -126,11 +126,13 @@ function collect(day) {
   return {
     v: 1, day: d, host: deviceId(),
     kit: Array.isArray(u.kit) && u.kit.length ? u.kit : [kitVersion()].filter(Boolean), cc: Array.isArray(u.cc) ? u.cc : [],
-    os: process.platform + ' ' + os.release(), node: process.version, autoMode: autoUsedOn(d),
+    os: process.platform + ' ' + os.release(), node: nodeText(), autoMode: autoUsedOn(d),
     changed, n: Object.fromEntries(Object.entries(u.n || {}).filter(([k]) => !/\.ms$|duration|latency|elapsed|average/i.test(k))),
     tools: tools.map((t) => ({ tool: t.tool, cmd: t.cmd, n: t.n, fail: t.fail })), hints: [],
   };
 }
+/** 用的是哪个 Node：自带的写明，后面带上电脑上装的版本 */
+function nodeText() { try { const n = require('./own-node').info(); return n.on ? '自带 v' + n.version + '（电脑上' + (n.host ? ' v' + n.host : '没装') + '）' : process.version; } catch (e) { return process.version; } }
 const num = (x) => Number(x) || 0;
 const tok = (n) => (n >= 1e8 ? (n / 1e8).toFixed(1) + ' 亿' : n >= 1e4 ? Math.round(n / 1e4) + ' 万' : String(n));
 /** 按前缀汇总：{ 后面的名字: 次数 }，次数多的在前 */

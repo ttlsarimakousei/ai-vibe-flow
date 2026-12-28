@@ -93,7 +93,7 @@ const call = (method, url, body) => new Promise((resolve) => {
     await page.click('nav button[data-tab="kit"]');
     await page.waitForFunction(() => document.getElementById('k_contextPercent').value !== '');
     const secs = (await page.locator('#subnav a').allInnerTexts()).map((s) => s.replace(/^\d+\s*/, '').trim());
-    H.ok('套件开关页：七节（自动探索不做开关、自动模式合成一节，2026-11-02 起）', secs.join('|') === '上下文和交接|状态栏|全局：过程文件|全局：审查与产物|自动模式|提交|保护', secs);
+    H.ok('套件开关页：八节（自动探索不做开关、自动模式合成一节，2026-11-02 起；2026-12-28 加了"套件用的 Node"）', secs.join('|') === '上下文和交接|状态栏|全局：过程文件|全局：审查与产物|自动模式|提交|套件用的 Node|保护', secs);
     H.ok('新的几项：自动压缩线、提交方式（2026-10-17 晚上起默认 70%、关，没有开工前拉代码）', (await page.inputValue('#k_contextPercent')) === '70' && (await page.inputValue('#k_contextAction')) === 'compact' && (await page.inputValue('#k_commitMode')) === 'off' && (await page.locator('#k_pullBeforeWork').count()) === 0 && /用到 700k 时 Claude Code 自己压缩（开着的会话敲 \/autocompact 733000 马上生效）/.test(await page.locator('#ctxPreview').innerText()), await page.locator('#ctxPreview').innerText());
     H.ok('页面上没有提示规则、清点技能的东西了', (await page.locator('#sec-hints, #sec-skills, #hints, #skillsReport, #addHint, #checkSkills').count()) === 0);
     H.ok('保存条一开始不出来', !(await page.locator('#savebar').getAttribute('class')).includes(' on'));

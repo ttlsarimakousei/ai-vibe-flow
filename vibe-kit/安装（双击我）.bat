@@ -10,12 +10,36 @@ if not exist "%~dp0kit\hooks" (
   pause
   exit /b 1
 )
-node -v >nul 2>nul
-if errorlevel 1 (
-  echo 没找到 node。需要先装 Node 18 以上，或者把它加进 PATH。
-  pause
-  exit /b 1
+rem 用哪个 Node：装好的自带那份；没有就从包里解一份到临时目录；解不出来再用电脑上装的
+set "VKNODE="
+set "VKZIP="
+set "VKOUT="
+for /d %%d in ("%USERPROFILE%\.claude\vibe-kit\node\v*") do if exist "%%d\node.exe" set "VKNODE=%%d\node.exe"
+if defined VKNODE "%VKNODE%" -v >nul 2>nul || set "VKNODE="
+if not defined VKNODE call :unpack
+if not defined VKNODE (
+  node -v >nul 2>nul
+  if errorlevel 1 (
+    echo 包里自带的 Node 解不出来，电脑上也没装 Node，安装不了。
+    echo 多半是压缩包没解压完整，或者被杀毒、加密软件拦了：重新解压一次，让它放行这个文件夹，再双击。
+    pause
+    exit /b 1
+  )
+  set "VKNODE=node"
 )
-node "%~dp0install.js"
+"%VKNODE%" "%~dp0install.js"
+if defined VKOUT rmdir /s /q "%VKOUT%" >nul 2>nul
 echo.
 pause
+exit /b
+
+:unpack
+for %%z in ("%~dp0kit\node\node-v*-win-x64.zip") do set "VKZIP=%%~fz"
+if not defined VKZIP exit /b
+set "VKOUT=%TEMP%\vibe-kit-node-%RANDOM%"
+mkdir "%VKOUT%" >nul 2>nul
+echo 先解开包里自带的 Node，要几秒……
+"%SystemRoot%\System32\tar.exe" -xf "%VKZIP%" -C "%VKOUT%" --strip-components=1 */node.exe >nul 2>nul
+if not exist "%VKOUT%\node.exe" powershell -NoProfile -NonInteractive -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead($env:VKZIP); $e=@($z.Entries | Where-Object { $_.Name -eq 'node.exe' })[0]; [IO.Compression.ZipFileExtensions]::ExtractToFile($e, (Join-Path $env:VKOUT 'node.exe'), $true); $z.Dispose()" >nul 2>nul
+"%VKOUT%\node.exe" -v >nul 2>nul && set "VKNODE=%VKOUT%\node.exe"
+exit /b

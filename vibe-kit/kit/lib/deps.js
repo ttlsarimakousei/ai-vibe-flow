@@ -212,9 +212,9 @@ function check(kitDir, man) {
   }
   return { missing, mismatched };
 }
-/** 这台电脑的 Node（have，默认现在跑着的）用不了的组件：[{ id, label, node, min, without }] */
+/** 套件会用的 Node（have，默认自带的，没用自带的就是现在跑着的）用不了的组件：[{ id, label, node, min, without }] */
 function nodeGaps(man, have) {
-  const v = have || process.versions.node;
+  const v = have || require('./own-node').version();
   return man.components.filter((c) => c.node && !satisfies(v, c.node)).map((c) => {
     const def = COMPONENTS.find((x) => x.id === c.id) || {};
     return { id: c.id, label: c.label || def.label || c.id, node: c.node, min: minOf(c.node), without: def.without || '这个组件用不了' };

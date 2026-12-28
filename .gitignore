@@ -9,6 +9,10 @@
 /coop-probe/node_modules/
 /coop-probe/results/
 
+# 套件自带的 Node：官方的压缩包，打包时下载、核对（dev/fetch-node.js），不进仓库
+/dev/.cache/
+/vibe-kit/kit/node/*.zip
+
 # 套件运行时才有的东西（和 dev/pack.js 里 RUNTIME 那张清单一致）。
 # 出现在源目录里多半是测试跑偏了；令牌、模型的 key 在里面，绝不能提交
 /vibe-kit/secrets.json

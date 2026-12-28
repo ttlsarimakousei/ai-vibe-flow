@@ -42,7 +42,7 @@ function environment(root) {
   let local = ''; try { local = fs.readFileSync(path.join(S.KIT, 'local.json')); } catch (e) { /* 没有本机设置 */ }
   const project = [];
   for (const f of ['db-crud.ini', 'redis.json', 'project.md']) { try { const b = fs.readFileSync(path.join(root || '.', '.vibe', f)); project.push(W.hash(f === 'project.md' ? projectFacts(b) : b)); } catch (e) { project.push('缺少'); } }
-  return W.hash(Buffer.concat([Buffer.from(JSON.stringify([process.version, javaHome(process.env.JAVA_HOME), process.env.VIBE_KIT_TEST_ENV || '', project])), Buffer.from(local)]));
+  return W.hash(Buffer.concat([Buffer.from(JSON.stringify([require('./own-node').projectNodeId(), javaHome(process.env.JAVA_HOME), process.env.VIBE_KIT_TEST_ENV || '', project])), Buffer.from(local)]));
 }
 const VIBE_SCRIPT = /\.vibe[\\/]\S*\.(?:bat|cmd|sh|ps1|js)$/i;
 /** 拆开的一段命令（词）：是不是真的在跑构建、测试、脚本 */

@@ -258,6 +258,9 @@ function runInstaller(dir) {
 }
 function runInstallerOnly(dir) {
   touchLock();
+  // 要装的那一版不带 Node（20261203.2358 及更早），电脑上也没装：它把钩子登记成 node …，装上就全停了，自动更新也停，再也回不来（复审 3）。
+  // 按"安装器什么都没动"算（退出码 4）：不装，说清原因
+  if (!fs.existsSync(path.join(dir, 'kit', 'node', 'node.json')) && !require('./own-node').hostUsable()) return { ok: false, status: 4, out: '  [X] 这一版不带 Node，这台电脑上也没装 18 以上的 Node，装上钩子就全停了：先装 Node，再到配置页点"立即更新"' };
   // --no-router：只有装回旧版时旧的 install.js 才认，别让它把路由装回来；新版不认这个参数
   const args = [path.join(dir, 'install.js'), '--no-open', '--no-router'];
   const env = Object.assign({}, process.env, { CLAUDE_CONFIG_DIR: CFG_DIR, VIBE_KIT_AUTO_UPDATE: '1' });
@@ -520,7 +523,7 @@ async function run(opt) {
   return out;
 }
 
-module.exports = { DIR, STAGE, LOG, INSTALL_LOG, CANARY_WAIT_MS, FLAG_TTL_MS, modeOf, hoursOf, installedVersion, stagedVersion, remoteHead, check, needInstall, gate, phase, refreshFlag, whenText, apply, selfCheck, status, kick, run, spawnBackground, lockHeld };
+module.exports = { DIR, STAGE, LOG, INSTALL_LOG, CANARY_WAIT_MS, FLAG_TTL_MS, modeOf, hoursOf, installedVersion, stagedVersion, remoteHead, check, needInstall, gate, phase, refreshFlag, whenText, apply, selfCheck, status, kick, run, spawnBackground, lockHeld, runInstallerOnly };
 
 if (require.main === module) {
   const cmd = process.argv[2] || 'status';

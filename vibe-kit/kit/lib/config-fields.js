@@ -26,6 +26,7 @@ const FIELDS = [
   { name: 'autoSeePage', type: 'bool', def: true, internal: true },
   { name: 'commitCheck', type: 'bool', def: true, page: 'kit', doc: '提交不合规范 → 拦下（本版起不再查像密码的内容）', since: '最早就有', defText: '开' },
   { name: 'specGate', type: 'bool', def: true, internal: true },
+  { name: 'ownNode', type: 'bool', def: true, page: 'kit', doc: '用套件自带的 Node ownNode：钩子、工具、配置页、OpenSpec、看页面都用它，项目自己的 npm、node 不受影响。关掉就用电脑上装的（要 18 以上）', since: '20261203.2358 之后那一版', defText: '开' },
   { name: 'tmpKeepDays', type: 'int', def: 7, min: 0, max: 90, page: 'kit', doc: '过程文件多少天没动就清', since: '0924 中午', defText: '7 天' },
   { name: 'autoMode', type: 'bool', def: false, internal: true },
   { name: 'autoRequirements', type: 'bool', def: false, internal: true },

@@ -24,6 +24,8 @@ function save(kit, folder) {
     const copy = (src, dst, rel) => { if (!safe(rel) || !fs.existsSync(src)) return; const st = fs.lstatSync(src); if (st.isSymbolicLink()) return; if (st.isDirectory()) { fs.mkdirSync(dst, { recursive: true }); for (const n of fs.readdirSync(src)) copy(path.join(src, n), path.join(dst, n), rel + '/' + n); } else { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(src, dst); } };
     // openspec：2026-10-17 起套件自带 OpenSpec，安装器缺它就不装；不拷的话断网时恢复不了上一版
     for (const n of ['hooks', 'lib', 'tools', 'ui', 'page', 'openspec', 'statusline.js', '.ignore', 'VERSION', 'deps.json']) copy(path.join(kit, n), path.join(tmp, 'kit', n), 'kit/' + n);
+    // 自带的 Node 只带说明（版本、校验值）：node.exe 有 89 MB，恢复时用已经装着的那份
+    copy(path.join(kit, 'node', 'node.json'), path.join(tmp, 'kit', 'node', 'node.json'), 'kit/node/node.json');
     copy(path.join(kit, 'pristine'), path.join(tmp, 'claude'), 'claude');
     copy(path.join(kit, 'install.js'), path.join(tmp, 'install.js'), 'install.js'); copy(path.join(kit, 'settings.fragment.json'), path.join(tmp, 'settings.fragment.json'), 'settings.fragment.json');
     if (!fs.existsSync(path.join(tmp, 'claude', 'CLAUDE.md')) || !fs.existsSync(path.join(tmp, 'install.js'))) throw new Error('缺原始模板或安装器');

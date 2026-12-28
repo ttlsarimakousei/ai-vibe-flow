@@ -843,8 +843,18 @@ def _kit_tool():
     if not t.is_file():
         return None, None
     import shutil
-    node = shutil.which("node")
+    node = _own_node(k) or shutil.which("node")
     return (str(t), node) if node else (None, None)
+
+
+def _own_node(kit):
+    """套件自带的 node.exe（kit/lib/own-node.js 装的）。没装、在配置页关了返回空：用电脑上的。"""
+    try:
+        cur = json.loads((kit / "node" / "current.json").read_text(encoding="utf-8"))
+        exe = kit / "node" / ("v" + str(cur["version"])) / "node.exe"
+        return str(exe) if not cur.get("off") and exe.is_file() else ""
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
 
 
 def _kit_run(tool, node, cmd, project_root, extra=(), timeout=120):

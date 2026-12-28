@@ -158,13 +158,15 @@ function freshHome(name) {
 }
 /**
  * 一份安装包（从现在的源码拷，不带看页面的依赖，放几个占位的目录让安装器认）。version 给了就改成这个版本号、
- * 在《更新说明.md》最前面加一节；mutate(dir) 里可以再改文件
+ * 在《更新说明.md》最前面加一节；mutate(dir) 里可以再改文件。不带自带的 Node（见 stubDeps），测它的套自己放 node.json 和压缩包
  */
 /**
  * 安装包里看页面的依赖、自带的 OpenSpec 放占位（安装器要看到它们才肯装）。
+ * 自带的 Node 整个去掉（连 node.json，和 2026-12-28 之前的包一样，装上用跑测试的这个 Node）：36 MB 的包不在源码里，留着 node.json 发布脚本会说包不完整。
  * OpenSpec 的占位要求 Node 99：等于"这台电脑用不了自带的"，安装器不生成 /opsx 命令、钩子不改写 openspec 命令
  */
 function stubDeps(dir) {
+  fs.rmSync(path.join(dir, 'kit', 'node'), { recursive: true, force: true });
   for (const dep of ['pixelmatch', 'pngjs', 'playwright', 'playwright-core']) write(path.join(dir, 'kit', 'page', 'node_modules', dep, 'package.json'), JSON.stringify({ name: dep, version: '0.0.0-test' }) + '\n');
   const os1 = path.join(dir, 'kit', 'openspec', 'node_modules', '@fission-ai', 'openspec');
   write(path.join(os1, 'package.json'), JSON.stringify({ name: '@fission-ai/openspec', version: '0.0.0-test', engines: { node: '>=99.0.0' } }) + '\n');

@@ -29,9 +29,16 @@ function env() {
   if (major < 18) return bad('Node 是 ' + process.versions.node + '，套件要 18 以上', '升级 Node');
   const git = run('git', ['--version']);
   if (git.status !== 0) return bad('找不到 git：自动更新、提交检查都要用它', '装上 git，让命令行里能直接敲 git');
-  const cc = run('claude', ['--version'], { shell: process.platform === 'win32' });
+  const cc = run('claude --version', [], { shell: true });
   const ccv = cc.status === 0 ? firstLine(cc.stdout) : '';
-  const text = 'Node ' + process.versions.node + '，' + firstLine(git.stdout) + (ccv ? '，Claude Code ' + ccv : '');
+  const N = require('../lib/own-node'); const n = N.info();
+  const text = 'Node ' + (n.on ? n.version + '（套件自带，电脑上' + (n.host ? '是 ' + n.host : '没装') + '）' : (n.host || process.versions.node) + '（电脑上的）') + '，' + firstLine(git.stdout) + (ccv ? '，Claude Code ' + ccv : '');
+  // 自带的在用，跑这条命令的却不是它：它起不来，退回电脑上的了
+  if (n.on && path.resolve(process.execPath).toLowerCase() !== path.resolve(N.exe()).toLowerCase()) { const t = run(N.exe(), ['-p', '1'], { timeout: 30000 }); if (t.status !== 0) return bad('自带的 Node 跑不起来（' + (firstLine(t.stderr) || (t.error && t.error.message) || '退出码 ' + t.status) + '），钩子退回用电脑上的了', '让杀毒、加密软件放行 ' + N.DIR + '，再' + INSTALL_AGAIN + '；或者到配置页关掉"用套件自带的 Node"'); }
+  if (!n.on && !n.off && n.why) return warn(text + '。自带的 Node 没用上：' + n.why, '让杀毒、加密软件放行 ' + N.DIR + '，再' + INSTALL_AGAIN);
+  // 加密软件不认自带的 node.exe 时，它读到的代码是乱的：和电脑上的 Node、git 读到的比
+  const odd = n.on ? N.readsDiffer(N.exe(), N.samplesIn(process.cwd(), 3)) : '';
+  if (odd) return bad('自带的 Node 读 ' + path.relative(process.cwd(), odd) + ' 得到的内容，和别的程序读到的不一样，多半是公司的加密软件不认它：编码检查、提交检查会判断错', '到配置页"套件开关"关掉"用套件自带的 Node"，或者让加密软件认 ' + N.exe());
   if (!ccv) return warn(text + '，命令行里找不到 claude', '用桌面版可以不管；用命令行的话把 claude 加进 PATH');
   return good(text);
 }
@@ -58,7 +65,7 @@ function deps() {
   const c = D.check(KIT, man);
   if (c.missing.length || c.mismatched.length) return bad('随包依赖不全：' + c.missing.concat(c.mismatched).slice(0, 5).join('、'), INSTALL_AGAIN);
   const gaps = D.nodeGaps(man);
-  if (gaps.length) return warn('这台电脑的 Node 是 ' + process.versions.node + '：' + gaps.map((g) => g.label + '要 Node ' + g.node + '，' + g.without).join('；'), '要用这些就升级 Node，套件别的功能不受影响');
+  if (gaps.length) return warn('套件用的 Node 是 ' + require('../lib/own-node').version() + '：' + gaps.map((g) => g.label + '要 Node ' + g.node + '，' + g.without).join('；'), '要用这些就升级 Node，套件别的功能不受影响');
   return good('随包依赖都在，版本对得上');
 }
 /** settings.json：钩子登记了没有、令牌保护的规则在不在、状态栏 */
@@ -93,7 +100,7 @@ function tools() {
   const i = O.info();
   const spec = O.usable() ? 'OpenSpec ' + i.version + '（套件自带）' : '';
   const miss = [];
-  if (!spec) miss.push(i ? 'OpenSpec 要 Node ' + i.node + '，这台电脑不够，会退回用项目自己装的' : '自带的 OpenSpec 不在');
+  if (!spec) miss.push(i ? 'OpenSpec 要 Node ' + i.node + '，套件用的是 ' + require('../lib/own-node').version() + '，不够，会退回用项目自己装的' : '自带的 OpenSpec 不在');
   const edge = [process.env.PROBE_BROWSER_PATH].concat(['ProgramFiles(x86)', 'ProgramFiles'].map((k) => (process.env[k] ? path.join(process.env[k], 'Microsoft', 'Edge', 'Application', 'msedge.exe') : ''))).filter(Boolean);
   const hasEdge = process.platform !== 'win32' || edge.some((p) => fs.existsSync(p));
   if (!hasEdge) miss.push('找不到系统的 Edge，看页面用不了');

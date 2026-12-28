@@ -665,6 +665,21 @@
       </div>
     </div>
 
+    <div class="card" id="sec-node" data-sec="套件用的 Node">
+      <h2>套件用的 Node</h2>
+      <div class="opt">
+        <div><div class="t">用套件自带的 Node</div><div class="d">钩子、工具、配置页、OpenSpec、看页面都用它，电脑上没装 Node 也行。你项目自己的 npm、node 不受影响。</div>
+          <details class="more"><summary>细节</summary><ul>
+            <li>什么时候关：公司的加密软件不认这个 node.exe，套件读到的代码是乱的，编码检查、提交检查一起报错。装的时候会拿最近用过的项目里几个文件比一遍，发现不对就自动不用它；没发现的，体检（tools/doctor.js）会说，在这里关掉。</li>
+            <li>关掉以后用电脑上装的 Node，要 18 以上；低于 22.20 的用不了自带的 OpenSpec，退回你自己装的。电脑上没有 18 以上的 Node 时关不掉，关了套件就全停了。</li>
+            <li>它起不来（被杀毒软件删了、不让执行）时，钩子自动改用电脑上的 Node。</li>
+            <li>是 nodejs.org 的原版，放在 <span class="mono">~/.claude/vibe-kit/node/</span>，约 90 MB；换版本时旧的留一周再删。</li>
+          </ul></details>
+          <div class="d" id="ownNodeNow"></div></div>
+        <div class="ctl"><label class="switch"><input type="checkbox" id="k_ownNode"><i></i></label></div>
+      </div>
+    </div>
+
     <div class="card" id="sec-guard" data-sec="保护">
       <h2>保护</h2>
       <h3>最近的开关改动</h3>
@@ -964,7 +979,7 @@
     return n;
   }, set: (v) => { $('k_' + key).value = v === undefined || v === null ? '' : v; } }; };
   
-  fBool('commitCheck', '提交检查');
+  fBool('commitCheck', '提交检查'); fBool('ownNode', '用套件自带的 Node');
   fNum('tmpKeepDays', '临时目录留几天', 0, 90);
   fNum('contextPercent', '到百分之多少', 30, 95); fNum('contextLimitTokens', '上下文上限', 50000, 10000000, true);
   fSel('usageReport', '使用情况上报', ['on', 'off']); fSel('perfReport', '耗时异常上报', ['on', 'local', 'off']);
@@ -1026,7 +1041,8 @@
     try {
       const first = !kit;
       const fresh = await api('GET', '/api/kit');
-      const osi = fresh.openspec; if (osi) $('gOpenspecVer').textContent = osi.version + (osi.usable ? '，这台电脑在用它' : '，这台电脑的 Node 低于它要求的 ' + osi.node + '，用的是你自己装的 OpenSpec');
+      const osi = fresh.openspec; if (osi) $('gOpenspecVer').textContent = osi.version + (osi.usable ? '，这台电脑在用它' : '，套件用的 Node 低于它要求的 ' + osi.node + '，用的是你自己装的 OpenSpec');
+      const nd = fresh.node; if (nd) $('ownNodeNow').textContent = '现在：' + (nd.on ? '用自带的 ' + nd.version : '用电脑上的 ' + (nd.host || '（没找到）') + (nd.version && nd.off ? '，自带的 ' + nd.version + ' 关着' : nd.why ? '。自带的没用上：' + nd.why : '')) + (nd.on ? '；电脑上' + (nd.host ? '装的是 ' + nd.host : '没装 Node') : '');
       const c = fresh.config || {};
       if (first) {
         kit = fresh;
