@@ -360,7 +360,7 @@ function consentIssue(g, st, cfg, docs) {
   // 读不出要提交哪些文件：后面按提交方式的判断都做不了，没有用户许可就先问（审核问题 13）
   if (files === null) return approved ? '' : '[vibe-kit] 读不出这次要提交哪些文件（这台电脑上 git 没在钩子的时间里回来，或者出错）。'
     + (addedIn(st, repoRoot(g.dir) || g.dir).length ? 'git add 和 git commit 拆成两条命令，一条一条跑（单独的 git commit 只看暂存区，快得多）。' : '隔几秒原样再跑一次。')
-    + '还读不出就先交代改动，用提问框问用户是否提交（选项写"提交"和"先不提交"）。';
+    + '还读不出就先交代改动，用提问框问用户是否提交（问题写"要提交这次的改动吗？"，选项写"提交"和"先不提交"）。';
   const proposalCommit = files.some(f => PROPOSAL_FILE.test(f));
   const S = require('../lib/session'); const P = require('../lib/flow-policy');
   const mode = S.commitModeOf(cfg);
@@ -375,14 +375,14 @@ function consentIssue(g, st, cfg, docs) {
   // 写需求那一段没有自动（第 85 条）：开着自动、提交方式"询问"的照人工问提交；"关"照旧不提交也不问
   const autoOn = cfg.autoMode || (S.readConfig(j).autoSession === true && (fl.stage === 'apply' || mode === 'off'));
   if (!approved && proposalCommit && autoOn && mode !== 'auto') return mode === 'off' ? '[vibe-kit] 提交方式是"关"：任何情况下都不自动提交，也不问。接着做，用户说了"提交"再提交。' : '[vibe-kit] 提交方式是"询问"，全自动下不问：先不提交，接着做，收工时列进全自动报告。';
-  if (!approved && proposalCommit && fl.stage !== 'apply') return '[vibe-kit] 提案提交要单独确认：先交代定稿内容，问用户是否提交；开工许可不能代替提交许可。';
+  if (!approved && proposalCommit && fl.stage !== 'apply') return '[vibe-kit] 提案提交要单独确认：先交代定稿内容，用提问框问用户是否提交（问题写"提案定稿了，要提交吗？"，选项写"提交"和"先不提交"）；开工许可不能代替提交许可。';
   if (approved) return '';
-  if (mode === 'off') return '[vibe-kit] 提交方式是"关"：不自动提交，也不问。用户说了"提交"再提交，没说就留给用户自己提交，接着做别的。';
+  if (mode === 'off') { let again = ''; try { again = cfg.autoMode ? '' : require('./session-voice').askAgain(es, 'commit'); } catch (e) { again = ''; } return '[vibe-kit] 提交方式是"关"：不自动提交，也不问。用户说了"提交"再提交，没说就留给用户自己提交，接着做别的。' + again; }
   // 经验规则文件（套件自己催着单独提交的 docs: 更新经验规则）：询问、自动都不用再问
   if (onlyMetadata(g, st)) return '';
   if (mode === 'ask') return cfg.autoMode
     ? '[vibe-kit] 提交方式是"询问"，自动模式下用户不在：先不提交，收工时列进全自动报告，等用户回来说。接着做别的。'
-    : '[vibe-kit] 提交方式是"询问"：先自己把 diff 过一遍（有没有调试代码、误改、漏改），交代改了什么、怎么验的，用提问框问用户（选项写"提交"和"还要改"）。用户选了提交再提交；说还要改什么，改完再问。';
+    : '[vibe-kit] 提交方式是"询问"：先自己把 diff 过一遍（有没有调试代码、误改、漏改），交代改了什么、怎么验的，用提问框问用户（问题写"要提交这次的改动吗？"，选项写"提交"和"还要改"）。用户选了提交再提交；说还要改什么，改完再问。';
   // 自动：做完一件完整的事才提交。OpenSpec 实施里，上次提交之后又勾完了任务、或者审查修复刚收尾；做到一半、审查没收尾不提交
   const current = allChanges(st.cwd0).filter((c) => flowChanges(j).some((d) => normKey(d) === normKey(c.dir)));
   if (!(cfg.autoMode || fl.on && fl.stage === 'apply')) return '';

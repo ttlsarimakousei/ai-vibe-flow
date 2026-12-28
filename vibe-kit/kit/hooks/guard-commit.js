@@ -375,6 +375,8 @@ function check(j) {
   // 推送：用户说了"推送""push"就直接推（用户 2026-10-25 定的）。合并推送（合并预览、计划、合成一条）2026-10-28 取消（用户定的），"合并推送"也算说了推送
   let pushSaid = { ok: false, text: '' };
   try { if (j.transcript_path) pushSaid = userSaid(tailEntries(j.transcript_path, 3000000), 'push'); } catch (e) { pushSaid = { ok: false, text: '' }; }
+  // 用户那句话里提到了、又没认成许可的：告诉模型怎么补问（认法 2026-12-29 收紧了）
+  const askAgain = (topic) => { try { return j.transcript_path ? require('../lib/session-voice').askAgain(tailEntries(j.transcript_path, 3000000), topic) : ''; } catch (e) { return ''; } };
   const publishNotice = '[vibe-kit] 这条命令会把 vibe-kit 的安装包发布到团队的 GitLab 仓库（里面有 git push，同事的电脑会跟着更新），发布要你确认。';
   const pushAsk = pushAnywhere(cmd, ps) ? '[vibe-kit] 这条命令里有 git push，推到远端要你确认。' : publishing ? publishNotice : '';
   const cwd0 = path.resolve(j.cwd || process.cwd());
@@ -415,7 +417,7 @@ function check(j) {
   let pushConfirm = false;
   if (pushes.length) {
     const noteHand = (detail) => { if (cfg.autoMode) { try { if (report) report.note(j, { kind: 'hand', title: '它想执行 git push，没让做：' + cmd.replace(/\s+/g, ' ').slice(0, 120), detail }); } catch (e) { /* 记不了也拦 */ } } };
-    if (!pushSaid.ok) { noteHand('用户没说推送'); return counted('auto-push', '[vibe-kit 推送] 这条命令里有 git push，用户没说推送。用户说"推送""push"再推（直接推，不用推送计划）。' + (cfg.autoMode ? '全自动模式也一样：提交留在本地，最后的交代里说一句哪些还没推。' : '')); }
+    if (!pushSaid.ok) { noteHand('用户没说推送'); return counted('auto-push', '[vibe-kit 推送] 这条命令里有 git push，用户没说推送。用户说"推送""push"再推（直接推，不用推送计划）。' + (cfg.autoMode ? '全自动模式也一样：提交留在本地，最后的交代里说一句哪些还没推。' : askAgain('push'))); }
     if (!pushes.every((g) => plainPush(g))) pushConfirm = true;
   }
   if (pushConfirm) st.push = '[vibe-kit] 这条 git push 带了强推、删远端分支这类参数，或者推到的不是当前分支跟踪的那个远端分支，要你确认。';

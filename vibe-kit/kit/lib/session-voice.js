@@ -206,6 +206,21 @@ function userSaid(entries, topic) {
 }
 
 /**
+ * 用户这一轮的原话里提到了这件事、又没认成许可（"把列表改成分页然后推送"）：拦的时候补一句，让模型用提问框问清楚，不要用户去猜哪种说法算。
+ * 2026-12-29 推送、提交、归档、开工的认法收紧以后加的。没提到、否定了、已经算许可的返回 ''
+ */
+const ASK_AGAIN = {
+  push: ['推送', '"要把代码推送到远端吗？"，选项写"推送""先不推"'],
+  commit: ['提交', '"要提交这次的代码改动吗？"，选项写"提交""先不提交"'],
+  apply: ['开工', '"<变更名> 开始实施吗？"，选项写"开始实施""先不实施"'],
+};
+function askAgain(entries, topic) {
+  const first = turnVoices(entries)[0]; const w = ASK_AGAIN[topic];
+  if (!w || !first || first.kind !== 'prompt' || !intent.halfSaid(first.text, topic)) return '';
+  return '用户那句话里提到了' + w[0] + '，但不是单独说要做，没当成许可：确实是让你做的，用提问框问一次，问题写' + w[1] + '。';
+}
+
+/**
  * 这一轮里用户最后对这件事的表态是"不要"：返回那一次开口（原话或提问框），没有返回 null。
  * 收工检查用它别再问刚被拒的那一份（#220：提问框选了"就这样定稿"又问一遍；用户 2026-10-16 定的"说不用之后不再问"）
  */
@@ -406,4 +421,4 @@ function atHome(j) {
   return normKey(home) === normKey(cur) ? j : Object.assign({}, j, { cwd: home, realCwd: cur });
 }
 
-module.exports = { ANSWERED, reviewVoices, lastUserVoice, turnVoices, voiceKey, userSaid, userDeclined, commitDeclined, canWriteHandover, saidBefore, confirmApply, answerStartsApply, entryVoice, entryPick, enterByVoice, sessionHome, noteSessionHome, atHome };
+module.exports = { ANSWERED, reviewVoices, lastUserVoice, turnVoices, voiceKey, userSaid, userDeclined, commitDeclined, canWriteHandover, saidBefore, askAgain, confirmApply, answerStartsApply, entryVoice, entryPick, enterByVoice, sessionHome, noteSessionHome, atHome };

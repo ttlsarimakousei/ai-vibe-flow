@@ -258,7 +258,7 @@ function lessonCommitTodo(j, cfg, turnId, changes) {
   if (times >= 2) return '';
   writeState(key, Object.assign({}, st, { commitTurn: turnId || 'x', commitSig: sig, commitTimes: times + 1, at: Date.now() }));
   const where = list.map((x) => path.basename(x.repo) + ' 的 ' + x.rel).join('、');
-  if (mode === 'off') return '经验规则文件更新了，还没提交：' + where + '。提醒用户提交，用 Ask 给出提交或暂不提交选项；提醒不代表自动提交许可。';
+  if (mode === 'off') return '经验规则文件更新了，还没提交：' + where + '。提醒用户提交，用提问框问"经验规则文件要提交吗？"（选项写"提交""先不提交"）；提醒不代表自动提交许可。';
   return '经验规则文件更新了，还没提交：' + where + '。规则跟着仓库走，同事的 Claude 才看得到：进到对应的仓库（git -C <目录>），只 git add 这个文件，提交信息写"docs: 更新经验规则"，和代码的修复分开提交。';
 }
 
@@ -991,7 +991,7 @@ async function handle(j) {
         if (plain === 'declined') { /* 用户决定暂不提交 */ }
         else if (mode === 'ask' && !saidCommit) {
           if (cfg.autoMode) { try { if (report) report.note(j, { kind: 'hand', title: '改动还没提交：' + where, detail: '提交方式是"询问"，你不在，等你回来说提交' }); } catch (e) { /* 记不了不影响 */ } }
-          else if (plain === 'ask') todo.push('这一轮改过的文件还没提交：' + where + '。做完了一件完整的事（一项任务、一处修复）：先自己把 diff 过一遍（有没有调试代码、误改、漏改），交代改了什么、怎么验的，用提问框问我提不提交（选项写"提交"和"还要改"）。我说提交了再提交，只提交不 push。还没做完的先不问。');
+          else if (plain === 'ask') todo.push('这一轮改过的文件还没提交：' + where + '。做完了一件完整的事（一项任务、一处修复）：先自己把 diff 过一遍（有没有调试代码、误改、漏改），交代改了什么、怎么验的，用提问框问我提不提交（问题写"要提交这次的改动吗？"，选项写"提交"和"还要改"）。我说提交了再提交，只提交不 push。还没做完的先不问。');
         } else if (todo.length) todo.push('做完一件完整的事、快检过了就接着提交，不用等我说：' + how + '。快检没过、还没做完的先不提交。');
         else todo.push('这一轮改过的文件还没提交：' + where + '。做完一件完整的事（勾完一项任务、审查修复收尾、普通修改做完并快检过）就提交：' + how + '。还没做完、快检没过的先不提交，说明原因就行。');
       }
