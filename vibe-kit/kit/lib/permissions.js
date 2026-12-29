@@ -37,6 +37,10 @@ function namedRepos(j, text) {
 // 先改后提："改完提交""修好再推送""审一下然后提交"
 const DEFERRED = /(?:然后|之后|以后|再|完|好)\s*(?:git\s+)?(?:提交|commit|推送|push)/i;
 const REUSABLE = new Set(['review', 'commit']);
+// 一句话让做几个的，每个各用一次："归档 c1 和 c2""三个变更都归档""把做完的都归档了"（"都测过了，归档"的"都"说的是测，不算）
+function several(text, action, named) {
+  return /全部|所有|各个|分别|批量/.test(text) || (action === 'archive' && (named.length > 1 || /(?:都|依次|按顺序|[两二三四五六七八九十几\d]\s*个)[^，,。；;\n]{0,8}归档/.test(text)));
+}
 function allow(j, action, target, toolId) {
   const S = require('./session'); const k = keyOf(j);
   if (!k) return { ok: false, reason: '没有可识别的会话许可' };
@@ -63,7 +67,7 @@ function allow(j, action, target, toolId) {
     const reusable = REUSABLE.has(action);
     if (old && old.consumed && !reusable && !(action === 'reviewBudget' && old.toolId === String(toolId || ''))) { result = { ok: false, reason: '这次许可已用于成功操作，需要重新确认' }; return; }
     if (old && old.version !== ver && !reusable) { result = { ok: false, reason: '确认后输入发生变化，需要重新确认当前版本' }; return; }
-    if (!multi && !reusable && !old && Object.keys(actions).some((n) => n.startsWith(action + '|') && actions[n].consumed && actions[n].voice === vk) && !/全部|所有|各个|分别|批量/.test(said.text)) { result = { ok: false, reason: '这次许可已经用于另一个目标' }; return; }
+    if (!multi && !reusable && !old && Object.keys(actions).some((n) => n.startsWith(action + '|') && actions[n].consumed && actions[n].voice === vk) && !several(said.text, action, selected)) { result = { ok: false, reason: '这次许可已经用于另一个目标' }; return; }
     actions[id] = Object.assign(old || {}, { action, scope, version: ver, voice: vk, at: Date.now(), consumed: false });
     if (!old) actions[id].head = W.git(W.rootOf(target || j.cwd), ['rev-parse', 'HEAD']).trim();
     if (toolId) actions[id].toolId = String(toolId);
@@ -86,6 +90,8 @@ function consume(j, succeeded) {
     if (a.action === 'commit' && a.head === W.git(a.scope, ['rev-parse', 'HEAD']).trim()) continue;
     if (a.action === 'archive' && require('fs').existsSync(a.scope)) continue;
     a.consumed = true; a.finished = Date.now();
+    // 一句话归档几个的（"归档 c1 和 c2"）：归档第一个就动了 openspec/，不是谁又改了代码，还没归档的那几个按现在的版本重新登记
+    if (a.action === 'archive') for (const b of Object.values(s.actions)) if (b.action === 'archive' && !b.consumed && b.voice === a.voice) b.version = versionOf(j, 'archive', b.scope);
   } });
 }
 module.exports = { allow, capture, consume, versionOf };
