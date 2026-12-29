@@ -86,6 +86,7 @@ const V1028 = '20261028.1834'; // 1028 这批：去掉 IDEA 接入和合并推�
 const V1031 = '20261031.1436'; // 10-30、10-31 统一修改：提交推送归档认本轮最后一次表态、开工定稿合成一问、审查意见一框逐条选、规矩提前说、/vk-* 命令、说法统一、推送提示、产出位置收尾时问、起服务认"我要看看系统"、会话自动开关
 const V1102 = '20261102.0255'; // K 批和问题表第 29—31 条：OpenSpec 规范由钩子送、commit.js 当提交查、失败摘要、开工提醒存检查点
 const V11022248 = '20261102.2248'; // 11-02 这批：第 32 条，起服务单独说，问要不要起、不问范围，提示里不再写"人工模式"
+const V1229 = '20261229.1620'; // 12-29 六批：推送、提交、归档、开工的认法，项目的提交规范优先，提交前先拉，收工照问审查，开着浏览器一步步操作
 const NEXT = '99999999.0000'; // 这一版（还没打包，没有版本号）改的。1001、1005 两批改的开工前拉代码（只在仓库有远端时才出字，1005 起"本来就是最新"不出字）这里比不出来：这里的项目没有远端，在 test-1001.js、test-1005.js 里测
 const V1104 = '20261104.0435'; // 新流程、删路由、审查子代理、状态栏这一版
 const V2337 = '20261104.2337'; // 套件可以改、拦了直接放行；第 52—56 条；ttls- 改成 vk-
@@ -562,24 +563,24 @@ for (const c of cases) {
 // 2026-12-29（这一版，全量审核 A1—A3、B1、B2，仓库主人定的"按收紧的认法修"）：说开工时自动已经开了就说开着、提醒先存检查点；
 // 提案提交那句写明问题怎么问；业务话、否定的话里的"推送""提交"不当成许可
 for (const c of cases) {
-  if (c.name === '开口：敲 /opsx:apply（开工时说全自动开没开）') { c.expect = /^(?![\s\S]*全自动模式关着)(?=[\s\S]*用户让开工了：自动开了)(?=[\s\S]*大改之前先存一个检查点)[\s\S]*开始 apply：全自动模式开着/; c.since = NEXT; }
+  if (c.name === '开口：敲 /opsx:apply（开工时说全自动开没开）') { c.expect = /^(?![\s\S]*全自动模式关着)(?=[\s\S]*用户让开工了：自动开了)(?=[\s\S]*大改之前先存一个检查点)[\s\S]*开始 apply：全自动模式开着/; c.since = V1229; }
   // 提问框答完那一刻没送到规矩的（钩子没登记的老会话），模型调开工技能时补送
-  if (c.name === '1013：多变更提问绑定开工目标') { c.expect = /开始 apply：全自动模式开着[\s\S]*大改之前先存一个检查点[\s\S]*做任务这一段的规矩/; c.since = NEXT; }
-  if (c.name === '提交：提案要单独确认') { c.expect = /用提问框问用户是否提交（问题写\\"提案定稿了，要提交吗？\\"/; c.since = NEXT; }
+  if (c.name === '1013：多变更提问绑定开工目标') { c.expect = /开始 apply：全自动模式开着[\s\S]*大改之前先存一个检查点[\s\S]*做任务这一段的规矩/; c.since = V1229; }
+  if (c.name === '提交：提案要单独确认') { c.expect = /用提问框问用户是否提交（问题写\\"提案定稿了，要提交吗？\\"/; c.since = V1229; }
 }
 const afterSaying = (said, command) => (kit) => { const proj = project(kit); const j = base(proj, kit, { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }); j.transcript_path = H.transcript(path.join(path.dirname(proj), 't.jsonl'), [H.tr.user(said)]); return { proj, j }; };
-add('命令：说了"别提交和推送"再 push', 'guard-commit', afterSaying('别提交和推送', 'git push'), /用户没说推送/, NEXT);
-add('命令：需求里说"表单校验通过后提交"再提交', 'guard-commit', afterSaying('表单校验通过后提交', 'git add src/main/java/com/x/A.java && git commit -m "feat: 新增导出"'), /提交方式是\\"关\\"：不自动提交/, NEXT);
-add('开口：需求里说"审批通过后推送待办"', 'task-anchor', prompt('审批通过后推送待办给审批人'), /^(?![\s\S]*用户说了推送)/, NEXT);
+add('命令：说了"别提交和推送"再 push', 'guard-commit', afterSaying('别提交和推送', 'git push'), /用户没说推送/, V1229);
+add('命令：需求里说"表单校验通过后提交"再提交', 'guard-commit', afterSaying('表单校验通过后提交', 'git add src/main/java/com/x/A.java && git commit -m "feat: 新增导出"'), /提交方式是\\"关\\"：不自动提交/, V1229);
+add('开口：需求里说"审批通过后推送待办"', 'task-anchor', prompt('审批通过后推送待办给审批人'), /^(?![\s\S]*用户说了推送)/, V1229);
 // 同一天仓库主人定的：推送、归档的说法放开；不走 OpenSpec 的改动说了自测的，收工照样问要不要审查
-add('开口：说"把代码推送到远端"', 'task-anchor', prompt('把代码推送到远端'), /用户说了推送/, NEXT);
-add('开口：需求里说"审批通过，可以推送"', 'task-anchor', prompt('审批通过，可以推送'), /^(?![\s\S]*用户说了推送)/, NEXT);
-add('命令：需求里说"提交后，跳转到列表页"再提交', 'guard-commit', afterSaying('提交后，跳转到列表页', 'git add src/main/java/com/x/A.java && git commit -m "feat: 新增导出"'), /提交方式是\\"关\\"：不自动提交/, NEXT);
+add('开口：说"把代码推送到远端"', 'task-anchor', prompt('把代码推送到远端'), /用户说了推送/, V1229);
+add('开口：需求里说"审批通过，可以推送"', 'task-anchor', prompt('审批通过，可以推送'), /^(?![\s\S]*用户说了推送)/, V1229);
+add('命令：需求里说"提交后，跳转到列表页"再提交', 'guard-commit', afterSaying('提交后，跳转到列表页', 'git add src/main/java/com/x/A.java && git commit -m "feat: 新增导出"'), /提交方式是\\"关\\"：不自动提交/, V1229);
 add('收工：说了自测、跑过了，照样问审查', 'verify-gate', (kit) => {
   const r = stop((p) => [H.tr.user('改一下，跑一下测试'), H.tr.ran('Edit', { file_path: A(p), old_string: 'a', new_string: 'b' }, 'ok'), H.tr.ran('Bash', { command: 'mvn -q -o test' }, 'BUILD SUCCESS'), H.tr.say('做完了')])(kit);
   fs.appendFileSync(A(r.proj), '// 改过\n');
   return r;
-}, /要不要审查（问题里写明\\"审查\\"/, NEXT);
+}, /要不要审查（问题里写明\\"审查\\"/, V1229);
 
 let same = 0;
 let changed = 0;
