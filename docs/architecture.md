@@ -128,7 +128,7 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 
 ## 20261011 优化模块
 
-`session.js` 逐步只保留公共入口，状态原子写与锁拆到 `state-store.js`，一次调用缓存拆到 `invocation.js`。`intent.js`、`apply-scope.js`、`permissions.js` 统一真人意图、范围和版本许可。推送、提交、归档、开工（`intent.PERMIT`，2026-12-29 起）按整个分句认：`clausesOf` 拆分句、记下前面说了什么，跳过成条列的业务步骤（`flowSteps`）；`ordersIn` 从头到尾按词表吃，有一个字不认识就不算；`spokenTo` 看前面那句是派活还是说业务，`takenBack` 看后面有没有收回；推送、归档先过一道旧认法（`known`），保证只会更严；审查、自测照旧看分句开头加排除词。`holdsApply` 认收回开工，`workAnswer` 认提问框问的是干活的事还是产品里的业务，`halfSaid` 认"提到了、没认成许可"（拦下时用）；`flowView` 供执行与展示共用。
+`session.js` 逐步只保留公共入口，状态原子写与锁拆到 `state-store.js`，一次调用缓存拆到 `invocation.js`。`intent.js`、`apply-scope.js`、`permissions.js` 统一真人意图、范围和版本许可。推送、提交、归档、开工（`intent.PERMIT`，2026-12-29 起）按整个分句认：`clausesOf` 拆分句、记下前面说了什么，跳过成条列的业务步骤（`flowSteps`）；`ordersIn` 从头到尾按词表吃，有一个字不认识就不算；光是动作词加几个中性字的（`bare`，"可以归档了""推送即可"）看前后：`spokenTo` 看前面那句是派活还是说业务，`takenBack` 看后面有没有收回，`THEN_WHAT` 看后面是不是在说产品的反应；推送、归档只说了"都、全部、两个"的不算（`vague`），以前那道"先过旧认法"的闸 2026-12-29 去掉了；审查、自测照旧看分句开头加排除词。`holdsApply` 认收回开工，`workAnswer` 认提问框问的是干活的事还是产品里的业务，`halfSaid` 认"提到了、没认成许可"（拦下时用）；`flowView` 供执行与展示共用。
 
 `after-tool.js` 登记 PostToolUse 和 Failure，消费成功操作许可并采集本机证据。`evidence.js`、`workspace.js` 计算当前输入与环境指纹。`task-types.js` 区分审查、意见处理和用户验收，不制造审查循环。
 
