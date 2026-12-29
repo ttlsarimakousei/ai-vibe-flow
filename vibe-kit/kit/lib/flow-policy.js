@@ -520,15 +520,18 @@ function stop(j, touched, codeChanged, turn, quickPending, lastEditAt) {
   // （用户 2026-10-30 定的，替代 2026-10-16"新要求、内容变了才再问"）。验收用例只写在走 OpenSpec 的 design.md 里，这里只说自测（审核第三节第 7 条）
   // /vk-fix（小改动快车道，用户 2026-10-30 定的斜杠命令）这一轮：不问审查、自测，命令里写明了最后只问一次提交
   const vkFix = (() => { try { return S.turnVoices(entriesOf(j)).some((v) => (v.kind === 'command' && /^vk-fix$/i.test(String(v.command || ''))) || /^\s*\/vk-fix\b/i.test(String(v.text || ''))); } catch (e) { return false; } })();
-  if (!cfg.autoMode && codeChanged && !dirs.length && !explicit(j, 'test') && !vkFix) {
+  if (!cfg.autoMode && codeChanged && !dirs.length && !vkFix) {
     const keyD = j.session_id && j.session_id !== 'unknown' ? String(j.session_id) + '-plain-declined' : '';
     let sess = keyD ? S.readState(keyD) : {};
     if (keyD && ((noReview && !sess.review) || (noTest && !sess.test))) { S.updateState(keyD, (o) => { if (noReview && !o.review) o.review = Date.now(); if (noTest && !o.test) o.test = Date.now(); }); sess = S.readState(keyD); }
-    const askReview = !sess.review && !stillDeclined(noReview, lastEditAt);
-    const askTest = !sess.test && !stillDeclined(noTest, lastEditAt);
+    // 这一轮说过要审查、要自测的，那一样不问，另一样照问（全量审核 A5，仓库主人 2026-12-29 定的：以前说了"跑一下测试"，连要不要审查也不问了）
+    const saidTest = explicit(j, 'test');
+    const askReview = !sess.review && !stillDeclined(noReview, lastEditAt) && !explicit(j, 'review');
+    const askTest = !sess.test && !stillDeclined(noTest, lastEditAt) && !saidTest;
     if (askReview || askTest) {
       const what = askReview && askTest ? '审查、要不要自测' : askReview ? '审查' : '自测';
-      const msg = askOnce(j, 'plain-test', W.fingerprint(j.cwd, 'code').hash, turn, () => { const q = quick(); return '本次代码已修改' + (q ? '，最后一次修改之后还没跑过快检' : '') + '。用一个提问框问，一件事一个问题：要不要' + q + what + '（问题里写明"审查""自测"，例："要不要自测（在页面上量按钮位置）？"）；用户说不用就直接继续，这个会话里不再问这一样，不记待办、不反复提醒。' + (askReview ? plainReviewNote(j) : ''); }); if (msg) out.push(msg);
+      // 说了要自测的不问要不要跑快检：没跑过的话，收工检查那头直接叫它跑（hooks/verify-gate.js 的 checking）
+      const msg = askOnce(j, 'plain-test', W.fingerprint(j.cwd, 'code').hash, turn, () => { const q = saidTest ? '' : quick(); return '本次代码已修改' + (q ? '，最后一次修改之后还没跑过快检' : '') + '。用一个提问框问，一件事一个问题：要不要' + q + what + (askTest ? '（问题里写明' + (askReview ? '"审查"' : '') + '"自测"，例："要不要自测（在页面上量按钮位置）？"）' : '（问题里写明"审查"，例："要不要审查这次的改动？"）') + '；用户说不用就直接继续，这个会话里不再问这一样，不记待办、不反复提醒。' + (askReview ? plainReviewNote(j) : ''); }); if (msg) out.push(msg);
     }
   }
   return out;
