@@ -571,6 +571,15 @@ const afterSaying = (said, command) => (kit) => { const proj = project(kit); con
 add('命令：说了"别提交和推送"再 push', 'guard-commit', afterSaying('别提交和推送', 'git push'), /用户没说推送/, NEXT);
 add('命令：需求里说"表单校验通过后提交"再提交', 'guard-commit', afterSaying('表单校验通过后提交', 'git add src/main/java/com/x/A.java && git commit -m "feat: 新增导出"'), /提交方式是\\"关\\"：不自动提交/, NEXT);
 add('开口：需求里说"审批通过后推送待办"', 'task-anchor', prompt('审批通过后推送待办给审批人'), /^(?![\s\S]*用户说了推送)/, NEXT);
+// 同一天仓库主人定的：推送、归档的说法放开；不走 OpenSpec 的改动说了自测的，收工照样问要不要审查
+add('开口：说"把代码推送到远端"', 'task-anchor', prompt('把代码推送到远端'), /用户说了推送/, NEXT);
+add('开口：需求里说"审批通过，可以推送"', 'task-anchor', prompt('审批通过，可以推送'), /^(?![\s\S]*用户说了推送)/, NEXT);
+add('命令：需求里说"提交后，跳转到列表页"再提交', 'guard-commit', afterSaying('提交后，跳转到列表页', 'git add src/main/java/com/x/A.java && git commit -m "feat: 新增导出"'), /提交方式是\\"关\\"：不自动提交/, NEXT);
+add('收工：说了自测、跑过了，照样问审查', 'verify-gate', (kit) => {
+  const r = stop((p) => [H.tr.user('改一下，跑一下测试'), H.tr.ran('Edit', { file_path: A(p), old_string: 'a', new_string: 'b' }, 'ok'), H.tr.ran('Bash', { command: 'mvn -q -o test' }, 'BUILD SUCCESS'), H.tr.say('做完了')])(kit);
+  fs.appendFileSync(A(r.proj), '// 改过\n');
+  return r;
+}, /要不要审查（问题里写明\\"审查\\"/, NEXT);
 
 let same = 0;
 let changed = 0;
