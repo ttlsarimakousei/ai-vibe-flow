@@ -5,7 +5,7 @@
  *      用户说了"推送""push"就直接推（用户 2026-10-25 定的）；合并推送 2026-10-28 取消了（用户定的），"合并推送"也按普通推送走。取消、问句、后台通知不算。
  *      20261030 起 push 只留这一道确认（用户定的）：settings 里的 Bash(git push:*) 确认规则去掉了（它按前缀匹配，git -C sub push 本来就绕得过）。
  * *      这一道不看任何开关；检查没跑成时带 push 字样的按要确认算（session-out 的 pushFailOut）。
- *   2. 提交信息要符合公司规范："类型: 内容"（例：feat: 新增修改页面）。heredoc、here-string、-m"x"、-mx 这些写法都认。
+ *   2. 提交信息要合规范：项目有自己的提交规范就按它查、第一次提交前没读过的拦一次叫它读（lib/commit-spec.js）；没有就按公司的，"类型: 内容"（例：feat: 新增修改页面）。heredoc、here-string、-m"x"、-mx 这些写法都认。
  *   3. 不许把原来就有的改动带进提交：git add -A / --all / . / :/ / -u、git commit -a 一律拦；
  *      仓库下面套着别的 git 仓库（壳子）时，add 子项目目录也拦（会被提交成 gitlink，公司红线）。登记成子模块的不算。
  *      新建的仓库第一次入仓（还没有任何提交、下面没套着别的仓库）整仓 add 不拦。git -C 的目录写在变量里的：
@@ -72,7 +72,7 @@ let report = null;
 try { report = require('../lib/report.js'); } catch (e) { /* 老版本没有 */ }
 // 拆出去的检查（2026-11-01，K 批：guard-commit 只留调度）
 const { stripComments, preprocess, OPEN, CLOSE, splitCommand, scanRedirects, words, dynamic, dynamicPath, local, headOf, repoRoot, CD, PUSHD, POPD, cdTarget, docOf, innerCommand, expandLoopVars } = require('../lib/shell-words');
-const { pushAnywhere, publishAnywhere, parseGit, messageOf, commitAll, gitIssue, tempIndexOf, newFilesIssue, consentIssue, plainPush, commitToolRun, noteCommitTools, RESERVE_MS, addedIn, stagedFiles } = require('../lib/guard-git');
+const { pushAnywhere, publishAnywhere, parseGit, messageOf, commitAll, gitIssue, tempIndexOf, newFilesIssue, consentIssue, specUnread, plainPush, commitToolRun, noteCommitTools, RESERVE_MS, addedIn, stagedFiles } = require('../lib/guard-git');
 const { archiveTarget, archiveIssue } = require('../lib/guard-archive');
 const { easyListing, keyFileIssue, hasReaderIn } = require('../lib/guard-kit');
 const { serverStart, serverMsg, WRITE_TO, processTarget, keepIssue, cdCompoundIssue, cdCompoundText, cdRewrite } = require('../lib/guard-process');
@@ -260,7 +260,7 @@ function analyze(cmd, ps, st, cfg, depth) {
         }
       }
       // 提交信息格式可以申请放行；整仓 add、commit -a、gitlink（公司红线）不行
-      if (cfg.commitCheck && !st.block) { const c = gitIssue(g, docs); if (c) setBlock(st, /提交信息不符合公司规范/.test(c) ? 'commit-format' : 'git-scope', c); }
+      if (cfg.commitCheck && !st.block) { const c = gitIssue(g, docs, st.j); if (c) setBlock(st, /提交信息不符合/.test(c) ? 'commit-format' : 'git-scope', c); }
       // 提案在别人电脑上也要能实施：命令写入和已经暂存的产物同样查，不能只守编辑工具。
       if (g.sub === 'commit' && !g.dyn && cfg.specGate !== false && !st.block) {
         try {
@@ -295,6 +295,7 @@ function analyze(cmd, ps, st, cfg, depth) {
       // 下面两道要去那个仓库里看：目录算不出来的不查
       if (g.dyn) continue;
       if (g.sub === 'commit' && cfg.commitCheck && !st.block && !commitAll(g.args)) { const n = newFilesIssue(g, st); if (n) setBlock(st, 'new-files', n); }
+      if (g.sub === 'commit' && cfg.commitCheck && !st.block) { let n = ''; try { n = specUnread(g, st.j); } catch (e) { n = ''; checkFailed('项目的提交规范', st.j, e); } if (n) setBlock(st, 'commit-format', n); }
       }
     }
   }

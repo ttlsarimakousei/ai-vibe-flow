@@ -16,6 +16,21 @@ const TYPES =['feat', 'fix', 'docs', 'style', 'refactor', 'chore', 'release'];
 
 const FORMAT = new RegExp('^(' + TYPES.join('|') + '): {1,2}\\S');
 
+/**
+ * 提交信息第一行的格式：项目有自己的提交规范就按它查，没有才按套件的（仓库主人 2026-12-29 定的，lib/commit-spec.js）。合格返回 ''。
+ * 找规范时出错不拦：拿套件的格式顶上去，会把照项目规范写对的拦下
+ */
+function formatIssue(first, dir, j) {
+  let spec = null; let why = '';
+  // 拦下的话里已经叫它读那份规范了，读之前那一次不再另拦（firstTime 记下来）
+  try { const C = require('./commit-spec'); spec = C.find(dir); if (spec) { why = C.check(spec, first); if (why) C.firstTime(spec, j); return why ? C.wrong(spec, first, why) : ''; } } catch (e) {
+    if (e && e.code === 'VIBE_HOOK_BUDGET') throw e;
+    try { require('./feedback').recordHookError('提交规范', { cwd: dir }, e); } catch (x) { /* 记不了也放行 */ }
+    return '';
+  }
+  return FORMAT.test(first) ? '' : '[vibe-kit] 提交信息不符合公司规范：' + JSON.stringify(first) + '\n格式：类型: 内容（类型后面是英文冒号加一个空格，然后直接写内容，只写一行）。\n类型只能是 ' + TYPES.join(' / ') + '。\n例：feat: 新增修改页面';
+}
+
 /*
  * push 的保守兜底：拆命令总有想不到的写法（函数、别名、变量拼命令……）。去掉 heredoc 正文和引号里的内容之后，
  * 只要出现 git [选项] push，就要用户确认——多问一次没有坏处，漏一次就推出去了
@@ -135,7 +150,14 @@ function freshRepo(root) {
   try { require('./workspace').checkedGit(root, ['rev-parse', '--verify', '-q', 'HEAD'], { max: 5000 }); return false; } catch (e) { return !!e && e.status === 1; }
 }
 
-function gitIssue(g, docs) {
+// 目录写在变量里、算不出是哪个仓库的，按会话所在的项目找规范
+const specDir = (g, j) => (g.dyn ? (j && j.cwd) || g.dir : g.dir);
+/** 项目有自己的提交规范、这个会话还没读过：第一次提交前拦一次叫它读。放在最后查：用户没说提交这类先说，不连着拦两回 */
+function specUnread(g, j) {
+  const C = require('./commit-spec'); const spec = C.find(specDir(g, j)); return spec ? C.readFirst(spec, j) : '';
+}
+
+function gitIssue(g, docs, j) {
   if (g.sub === 'add' && g.dyn) {
     // 目录写在变量里，算不出是哪个仓库：不猜（以前往上找到了外面的壳子，说会提交成 gitlink）。整仓 add 照样不许，话说清楚
     if (g.args.some((a) => a.text !== '--' && (UPDATE_ADD(a.text) || WHOLE_ADD(a.text)))) {
@@ -173,7 +195,7 @@ function gitIssue(g, docs) {
   if (g.sub === 'commit') {
     if (commitAll(g.args)) return '[vibe-kit] git commit -a 会把你工作区里原来就有的、已跟踪文件的改动一起提交。先 git add 这一轮改的和新建的文件，再 git commit -m "类型: 内容"。';
     const msg = messageOf(g.args, docs);
-    if (msg !== null && !FORMAT.test(msg)) return '[vibe-kit] 提交信息不符合公司规范：' + JSON.stringify(msg) + '\n格式：类型: 内容（类型后面是英文冒号加一个空格，然后直接写内容，只写一行）。\n类型只能是 ' + TYPES.join(' / ') + '。\n例：feat: 新增修改页面';
+    if (msg !== null) return formatIssue(msg, specDir(g, j), j);
   }
   return '';
 }
@@ -521,4 +543,4 @@ function noteCommitTools(st) {
   for (const t of (st && st.commitTools) || []) { try { require('./edited-files').writeTicket(t.sid, t); } catch (e) { /* 记不了票：commit.js 不提交，让它改用 git */ } }
 }
 
-module.exports = { RESERVE_MS, addedIn, stagedFiles, parseGit, messageOf, pushAnywhere, publishAnywhere, commitAll, gitIssue, tempIndexOf, newFilesIssue, consentIssue, plainPush, commitToolRun, noteCommitTools, TYPES, FORMAT };
+module.exports = { RESERVE_MS, addedIn, stagedFiles, parseGit, messageOf, pushAnywhere, publishAnywhere, commitAll, gitIssue, tempIndexOf, newFilesIssue, consentIssue, plainPush, commitToolRun, noteCommitTools, formatIssue, specUnread, TYPES, FORMAT };

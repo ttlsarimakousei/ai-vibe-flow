@@ -46,7 +46,7 @@ function help() {
     '  ' + SELF + ' -m "类型: 内容" --only a.java,b.vue  只提交其中几个（别的照旧留着；这个会话新建的别的文件会点名提醒一次）',
     '  ' + SELF + ' list [--dir …]                   只列出会提交哪些、哪些不提交，不提交',
     '',
-    '提交信息：类型: 内容（类型 feat、fix、docs、style、refactor、chore、release），例：feat: 新增修改页面。多段的写几个 -m。',
+    '提交信息：类型: 内容（类型 feat、fix、docs、style、refactor、chore、release），例：feat: 新增修改页面。项目有自己的提交规范的按项目的。多段的写几个 -m。',
     '不提交的：别的仓库的、套件自己的、.vibe 里的、过程文件（备份、日志）、被 .gitignore 忽略的、没改动的。',
     '用 Bash 改的文件（sed、脚本生成的）认不出来：那些用 git add <文件>、git commit。',
     '提交照样过套件的提交检查（提交方式、提交信息格式……），没过检查的不提交。',
@@ -100,7 +100,8 @@ function commit() {
   // 提交信息格式和 git commit 一样跟着开关"提交检查"（commitCheck）走
   let checkFormat = true;
   try { checkFormat = require('../lib/session').readConfig().commitCheck !== false; } catch (e) { checkFormat = true; }
-  if (checkFormat && !G.FORMAT.test(first)) { console.log('提交信息不符合公司规范：' + JSON.stringify(first) + '\n格式：类型: 内容（类型后面是英文冒号加一个空格，然后直接写内容，只写一行）。\n类型只能是 ' + G.TYPES.join(' / ') + '。\n例：feat: 新增修改页面'); return 1; }
+  const bad = checkFormat ? G.formatIssue(first, root) : '';
+  if (bad) { console.log(bad.replace(/^\[vibe-kit\] /, '')); return 1; }
   const p = E.commitPlan({ entries: E.entriesOf(s.transcript), cwd, root, only: opts.only });
   if (!ticket) { console.log('这次提交没经过套件的提交检查（钩子没跑，或者被拦下了），没有提交。重新执行一次这条命令；还是不行，用 git add <文件>、git commit 提交。'); return 1; }
   if (p.notMine.length) { console.log('这几个不是这个会话改过的：' + p.notMine.join('、') + '。commit.js 只提交这个会话改过的文件，没有提交。别的文件用 git add <文件>、git commit 提交。'); return 1; }
