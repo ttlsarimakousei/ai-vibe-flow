@@ -89,6 +89,7 @@ node dev/pack.js
 | `test-feedback1012-page.js` | 1012 页面探针：系统浏览器读值、断言、同步与异步超时、目录链接边界；可给旧版目录 |
 | `test-feedback1012-db.js` | 1012 数据库诊断：只模拟错误，不连接真实业务库；参数 [auto或none] [旧套件目录] |
 | `probes/` | 探测，不是回归测试：真的 Claude Code 加假网关，看某个版本在一件事上是怎么做的，输出给人看。`cc-subagent.js`（子代理：前后台、并发、SubagentStop、Esc）、`os-cross-change.js`（几个 change 都不归档时的校验和归档）、`cc-interrupt.js`（中途打断、步骤工具）、`cc-compact.js`（到多少自动压缩）、`cc-automode.js`（没配权限模式进不进自带的自动模式、分类请求长什么样）、`cc-statusline.js`（交互界面里状态栏照不照常，用 winpty 抓屏）、`cc-system-message.js`（用户开口的钩子用 JSON 输出时 systemMessage 显不显示、给模型的提醒送不送到）、`cc-ask-timeout.js`（提问框、权限确认框显示以后 PermissionRequest 钩子还能不能替用户作答，用 winpty）。见下面"换 Claude Code 版本之前" |
+| `test-live.js [端口] [1\|2]` | 开着浏览器一步步操作（`kit/page/live.js`、`live-view.js`），两半能同时跑：开关默认关、一闪而过的提示、确认框、组件库画的控件、iframe、新标签页、存成场景再重放、口令不外露。用本机的 Edge 后台跑 |
 | `test-page-0929.js` | 看页面的场景：同一步里写断言、上传、应答文件选择框、点被盖住的控件。用本机的 Edge 无头跑 |
 | `test-devserver-0929.js [端口] [旧套件目录]` | 起服务的工具：最后一行是结果，停的时候进程清干净；先占端口、过 10 秒才答 HTTP 的（Tomcat 那种，用 `lib/fake-slow-service.js`）等它答了才说起来了，等超时再 start 接着等；一直不答 HTTP 的端口通了 60 秒也算（这一项要等一分钟）；只听 ::1 的也认得 |
 | `ui-kit-0929.js` | 配置页重排之后：接口、页面上每个开关都在、保存条、三张表。第二个参数给目录就存截图 |
@@ -157,6 +158,7 @@ node dev/pack.js
 | `probes/cc-own-node.js <版本> [ask]` | 探测：钩子命令写成 node.exe 的完整路径跑不跑得起来、电脑上没有 node 时呢；updatedInput 改写以后 PostToolUse 和会话记录里是哪条。`ask`：交互界面里要确认的命令能不能同时改写 |
 | `test-own-node.js [旧套件目录]` | 套件自带的 Node：改写和还原、装和装不了的几种情况（校验值不对、跑不起来、加密软件读出来不一样）、没装 Node 的电脑、起不来的退路、开关、卸载、双击的批处理 |
 | `test-feedback1228.js [旧套件目录]` | 2026-12-28 第二批：网关等多久、敲过 /autocompact 的压缩线、OpenSpec 2.x 的命令和技能 |
+| `e2e-live.js <claude.exe> [标签] [--show]` | 端到端：真的 Claude Code 里照技能敲 `page/live.js`，几条命令用同一个窗口；没说自测的拦下；开关关着的不做。`--show` 开窗口给人看 |
 | `e2e-own-node.js <claude.exe> [标签]` | 端到端：电脑上没装 Node，用带官方 Node 包、真 OpenSpec 的安装包装上，真的 Claude Code 里跑套件的工具、openspec、/opsx:propose |
 | `fetch-node.js [版本号]` | 下载自带的 Node（官方包，按校验值核对，放 `dev/.cache/node/`）；带版本号就是换版本。`pack.js` 打包时用 |
 | `probes/cc-vk-config.js` | 探测：敲 /vk-config 发不发模型请求、屏幕上有没有地址 |

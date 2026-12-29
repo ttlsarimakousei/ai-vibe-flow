@@ -25,7 +25,7 @@ const KIT = 'vibe-kit/kit';
 const MODULES = [
   { name: '查库（H2）', suites: ['test-dbcrud.js'], dirs: ['vibe-kit/claude/skills/vk-db-crud/'] },
   { name: '起服务', suites: ['test-devserver-0929.js'], dirs: [] },
-  { name: '看页面', suites: ['test-page-0929.js'], dirs: ['vibe-kit/kit/page/', 'vibe-kit/claude/skills/vk-see-page/'] },
+  { name: '看页面', suites: ['test-page-0929.js', 'test-live.js'], dirs: ['vibe-kit/kit/page/', 'vibe-kit/claude/skills/vk-see-page/'] },
   { name: '查 redis', suites: ['test-redis.js'], dirs: ['vibe-kit/claude/skills/vk-redis/'] },
 ];
 

@@ -54,6 +54,7 @@ suites.unshift(['11-18 议题 #484—#489（审查材料、临时目录证据、
 suites.unshift(['第 92—94 条 探索多角度讨论、复用和简化、到点替你定的事', 'test-feedback1120.js', []]);
 suites.unshift(['11-21 全量审核：坏锁、钩子出错记反馈、载入崩时 push 确认、查库副作用函数', 'test-feedback1121.js', []]);
 suites.unshift(['12-28 放后台跑的验证命令启动不算跑过', 'test-background.js', []]);
+suites.unshift(['12-29 开着浏览器一步步操作', 'test-live.js', ['18941', '1']], ['12-29 一步步操作：难的页面', 'test-live.js', ['18951', '2']]);
 suites.unshift(['12-29 提交前先拉代码', 'test-commit-pull.js', []]);
 suites.unshift(['12-29 项目自己的提交规范优先', 'test-commit-spec.js', []]);
 suites.unshift(['12-29 推送、提交、归档、开工认错业务话，开工提示和检查点提醒', 'test-feedback1229.js', []]);
@@ -72,6 +73,7 @@ for (const c of claudes) for (const m of ['auto', 'manual']) suites.push(['端�
 // 端到端几个版本同时跑：假 GitLab、假 redis 的端口每个版本错开 100（以前都传同一个，同时跑会抢端口，2026-10-18 实测）
 claudes.forEach((c, i) => suites.push(['端到端（更新、令牌）' + path.basename(path.resolve(c, '../../../../..')), 'e2e-update.js', [c, path.basename(path.resolve(c, '../../../../..')), String(18748 + 100 * i)]]));
 for (const c of claudes) suites.push(['端到端（全自动）' + path.basename(path.resolve(c, '../../../../..')), 'e2e-auto-0929.js', [c, path.basename(path.resolve(c, '../../../../..'))]]);
+for (const c of claudes) suites.push(['端到端（一步步操作页面）' + path.basename(path.resolve(c, '../../../../..')), 'e2e-live.js', [c, path.basename(path.resolve(c, '../../../../..'))]]);
 for (const c of claudes) suites.push(['端到端（自带的 Node）' + path.basename(path.resolve(c, '../../../../..')), 'e2e-own-node.js', [c, path.basename(path.resolve(c, '../../../../..'))]]);
 for (const c of claudes) suites.push(['端到端（审查）' + path.basename(path.resolve(c, '../../../../..')), 'e2e-review.js', [c]]);
 // 不给 --rt 的话查库那几项不测（第三个参数给一个不存在的目录）
