@@ -17,7 +17,7 @@
 
 ## 待仓库主人做的
 
-- 说还要改哪些；前端自测要不要做成看着浏览器一步步操作（问题表第 95 条）；12-28 查的能集成的几项（见 feedback-20261228-2.md）要不要做；改完了说打包发版。
+- 说还要改哪些；前端自测要不要做成看着浏览器一步步操作（问题表第 95 条）；12-28 查的能集成的几项（见 claude-code-facts.md 最后一节）要不要做；改完了说打包发版。
 - 先在一两台内网电脑上装，到一个写代码的项目目录里跑体检：`& "$env:USERPROFILE\.claude\vibe-kit\vk-node.cmd" "$env:USERPROFILE\.claude\vibe-kit\tools\doctor.js"`，看"环境"那一行。加密软件、杀毒软件认不认自带的 Node，只有内网试得出来；不认的关掉配置页"用套件自带的 Node"。
 - 没问题再双击"发布到 GitLab"。包 41 MB；报 413 是 GitLab 限制了大小，让管理员放到 100 MB 以上。
 - 内网升 2.1.358 之前，自己的 `settings.json` 的 `env`：网关按模型名转发、没设过模型名的，设 `ANTHROPIC_MODEL`、`ANTHROPIC_DEFAULT_*_MODEL`；网关只认 `x-api-key` 的，设 `ANTHROPIC_API_KEY`；模型名 Claude Code 不认识、真实窗口没有 100 万的，改配置页"上下文上限"。
