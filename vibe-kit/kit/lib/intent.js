@@ -84,9 +84,13 @@ const PUSH_UPLOAD_NO = new RegExp('(?:不|没|别|勿|禁止|无需|无须|取�
  *   对象        代码、这些改动、变更名、子项目名、到远端、到 dev 分支……。"待办""订单""日期"不算
  *   收尾        吧、一下；"了"只在"可以提交了""把代码提交了""都提交了吧"里算，"提交了""提交了吧"是在说、在问提交过没有
  * 光看一个分句还不够，前后也看：
- *   前面说的是什么时候、什么业务情况（"审批通过后，推送""资料齐全，归档"）                → 不算；前面是干完了活、应一声、派活的才算
- *   后面又收回、又要等（"推送，等我看完再说""推送。算了，先别"）                          → 不算
- *   一条一条列的业务步骤（"1. 填写 2. 提交 3. 审批"）、冒号后面列的按钮名、贴进来的命令日志 → 不算
+ *   前面说的是什么时候、什么业务情况（"审批通过后，推送""资料齐全，归档""流程办结，可以归档了"） → 不算；前面是干完了活、应一声、派活的才算
+ *   后面又收回、又要等（"推送，等我看完再说""推送。算了，先别"）                              → 不算
+ *   说的是那之后的事（"提交后，跳转到列表页""归档后，不能修改"）                              → 不算；后面接着派活的（"提交后，推送"）才算
+ *   一条一条列的业务步骤（"1. 填写 2. 提交 3. 审批"）、冒号后面列的按钮名、贴进来的命令日志     → 不算
+ * 推送、归档收不回来，再严一点：带条件的（"没问题就推送"）不算；只说了"都、全部、两个"，没说是代码、仓库还是变更的（"两个都推送"）
+ * 也不算，那多半是在答"要不要都推送给申请人"。以前这两样还要先过一道旧认法，"把代码推送到远端""推到 main""可以推了"都不认，
+ * 仓库主人 2026-12-29 说放开（替代 2026-11-12 的"只放宽提交"，#462）。
  * 加一个新说法：先在 dev/test-intent-corpus.js 加"应认"或"不应认"，再往下面的词里加。
  */
 const PERMIT = new Set(['push', 'commit', 'archive', 'apply']);
@@ -96,11 +100,11 @@ const sticky = (...parts) => new RegExp('(?:' + parts.join('|') + ')', 'iy');
 // 动作词和"commit failed""push notification"这种说那件事本身的不算名字
 const NAME = '(?!git\\s+(?:-C\\s+\\S+\\s+)?(?:add|commit|push)\\b|(?:push|commit|archive|apply|fail(?:ed|ure|s)?|errors?|messages?|notifications?|hooks?|logs?|status|history|templates?|services?|tokens?|config)\\b)(?:[A-Za-z]:[\\/\\\\])?[A-Za-z][\\w./\\\\@-]*(?![\\w./\\\\@-])';
 // 推送、提交给的是产品里的渠道、系统，不是仓库（"推送到 APP""推送到 MQ"）
-const CHANNEL = '(?!(?:app|web|pc|h5|ios|android|wechat|weixin|dingtalk|feishu|e?mail|sms|im|mq|kafka|rabbitmq|redis|es|elasticsearch|erp|oa|crm|hr|http|https|api|url|server|client)\\b)';
-const NUM = '第?\\s*(?:\\d+(?:\\.\\d+)*|[一二三四五六七八九十两几]+)\\s*(?:项|条|组|个|处|笔|次|版)|\\d+(?:\\.\\d+)*(?![\\d.])';
-const WHICH = '这些|那些|这个|那个|[这那]几(?:个|笔|条|处|项|次)?|这次|本次|这|那|该|刚才|刚刚|现在|目前|当前|本地|所有|全部|整个|剩下|剩余|其余|其他|别的|上面|下面|下的|前面|后面|各个?|每个|都|全|里面?|的|\\s';
-const DID = '(?:你|我|咱们?|刚刚?|自己)*(?:改|做|写|修|加|调|弄|勾)(?:过|好|完|了)?的';
-const WHERE = '(?:到|至)\\s*(?:(?:内网|外网|公司|团队|代码|线上|中心)?(?:的)?\\s*(?:远端|远程)?(?:仓库|git(?:lab|hub)?\\b(?:\\s*仓库)?)|远端|远程|本地|主干|主分支|当前分支|origin\\b|[\\u4e00-\\u9fa5]{1,6}分支|' + CHANNEL + NAME + ')(?:\\s*分支)?(?:上去|上面?|里面?)?';
+const CHANNEL = '(?!(?:app|web|pc|h5|ios|android|wechat|weixin|dingtalk|feishu|e?mail|sms|im|mq|kafka|rabbitmq|redis|es|elasticsearch|erp|oa|crm|hr|http|https|api|url|server|client|websocket|webhook|sse|unipush|rocketmq)\\b)';
+const NUM = '第?\\s*(?:\\d+(?:\\.\\d+)*|[一二三四五六七八九十两几]+)\\s*(?:项|条|组|个|处|笔|次|版|边)|\\d+(?:\\.\\d+)*(?![\\d.])';
+const WHICH = '这些|那些|这个|那个|[这那]几(?:个|笔|条|处|项|次)?|这次|本次|这|那|该|刚才|刚刚|现在|目前|当前|今天|手[头上]|本地|所有|全部|整个|剩下|剩余|其余|其他|别的|上面|下面|下的|前面|后面|各个?|每个|都|全|里面?|的|\\s';
+const DID = '(?:你|我|咱们?|刚刚?|自己)*(?:改|做|写|修|加|调|弄|勾|(?<=[你我刚])提交)(?:过|好|完|了)?的';
+const WHERE = '(?:到|至)\\s*(?:(?:内网|外网|公司|团队|代码|线上|中心)?(?:的)?\\s*(?:远端|远程)?(?:仓库|git(?:lab|hub)?\\b(?:\\s*仓库)?)|远端|远程|本地|主干|主分支|(?:主|开发|测试|联调|预发布?|发布|上线|生产|当前|现在的?|功能|特性|修复|个人|我的|自己的)分支|origin\\b|' + CHANNEL + NAME + ')(?:\\s*分支)?(?:上去|上面?|里面?)?';
 const NOUNS = {
   commit: '最新的?|(?:一?个)?版本|(?:除了?|不含|排除)\\s*[^，,]{1,16}?(?:以外|之外)\\s*的?|(?<=(?:这个|那个|该|当前|整个)\\s*)功能|目录|代码|改动|修改|更改|变更|文件|修复|需求文档|文档|提案|定稿|规格|任务清单|经验规则|配置文件|脚本|样式|注释|测试(?:代码|用例|文件|脚本)|子项目|仓库|前后端|前端|后端|壳子|(?:没|未)提交的?|新增的?|新建的?|(?:合)?成' + '\\s*(?:一|1|两|2|三|3)\\s*(?:笔|条|个|次)(?:提交)?',
   push: '最新的?|代码|改动|更改|提交|分支|子项目|仓库|前后端|前端|后端|壳子|远端|远程(?:仓库)?|(?:没|未)推送?的?',
@@ -129,13 +133,13 @@ const ACT = {
   apply: sticky('(?:执行\\s*)?\\/?(?:opsx:)?apply\\b', '开工(?:做|干)?|开干|开搞', '开始(?:做|实现|开发|执行|写代码|改代码)', '(?:开始)?实施(?!\\s*(?:方案|计划|步骤|细节|范围|阶段|情况|文档|说明))',
     '直接(?:执行|写|改|动|上)代码', '(?:执行|写|改)代码(?=\\s*吧)', '(?:执行|做)(?:这些|剩下的|后面的)?任务(?!清单)', '(?:按照?|照着?|依)\\s*(?:现在的?|这个|这份|上面的?)?\\s*(?:提案|任务清单|任务|清单|方案|tasks(?:\\.md)?)\\s*(?:来)?(?:做|实现|开发|实施|执行)', '(?:做|干|实现|执行)(?=\\s*吧)'),
   commit: sticky('(?:git\\s+(?:-C\\s+\\S+\\s+)?add\\b[^，,。；;\\n]{0,60}?(?:\\/|然后|再|和|并|&&|;)\\s*)?(?:git\\s+(?:-C\\s+\\S+\\s+)?)?commit\\b', '(?:git\\s*|做一?(?:个|次))?提交'),
-  push: sticky('(?:git\\s+(?:-C\\s+\\S+\\s+)?)?push\\b', '(?:git\\s*)?推送', '推到\\s*(?:(?:远端|远程(?:仓库)?|仓库)|(?=' + CHANNEL + NAME + '))', '推上去', '推(?=(?:吧|一下|一次|了))'),
+  push: sticky('(?:git\\s+(?:-C\\s+\\S+\\s+)?)?push\\b(?:\\s+(?:-u|--set-upstream)\\b)?', '(?:git\\s*)?推送', '推上去', '推(?=\\s*(?:' + WHERE + '|吧|一下|一次|了|完|代码|改动|提交|' + CHANNEL + NAME + '|$))'),
   archive: sticky('(?:openspec\\s+)?archive\\b', '归档'),
 };
 const ORDER = ['apply', 'push', 'commit', 'archive'];
-const LEAD = sticky('等(?:你|它|(?=(?:代码|测试|自测|单测|编译|快检|用例)))(?=[^，,]{0,6}(?:改|修|做|弄|写|搞|测|审|跑|编译)(?:完|好|过))|\\s+|好的?|行|嗯+|可以的?|(?:能|该)(?=[^，,]*了\\s*$)|ok(?:ay)?\\b|那就?|就|请|麻烦你?|帮忙|帮我|给我|替我|你来|你先|你|现在|直接|立即|立刻|马上|按顺序|依次|及时|继续|接着|接下来|然后|之后|最后|再|先|也|都|全部|一起|一并|统一|顺便|顺手|辛苦|咱们?|我们|同意|确认|批准|执行|开始|进行|记得|(?:别|不要)忘(?:了|记)|(?:不用|不要|别|无需|不必)再?(?:问|等|管|确认|请示)(?:我|了|一下)*|务必|一定要|只|仅');
-const PART = sticky('(?:不用|不要|别|甭)再?(?:问|等|管)(?:我|了)*|走起|一下|一遍|一次|一波|上去|上面?|掉|吧|啊|呀|哈|哦|呗|啦|喽|咯|就行了?|就好|就可以了?|即可|下(?=\\s*(?:吧|代码|这|$))|谢谢|\\s');
-const LINK = sticky('(?:并且?|而且|和|及|与|、|\\+|&{1,2}|\\/|and\\b|同时|顺便|一起|也|就|直接|再|然后|接着|完了?|之后|以后|后(?!端|台|面)|\\s)+');
+const LEAD = sticky('这就|赶紧|赶快|等(?:你|它|(?=(?:代码|测试|自测|单测|编译|快检|用例)))(?=[^，,]{0,6}(?:改|修|做|弄|写|搞|测|审|跑|编译)(?:完|好|过))|\\s+|好的?|行|嗯+|可以的?|(?:能|该)(?=[^，,]*了\\s*$)|ok(?:ay)?\\b|那就?|就|请|麻烦你?|帮忙|帮我|给我|替我|你来|你先|你|现在|直接|立即|立刻|马上|按顺序|依次|及时|继续|接着|接下来|然后|之后|最后|再|先|也|都|全部|一起|一并|统一|顺便|顺手|辛苦|咱们?|我们|同意|确认|批准|执行|开始|进行|记得|(?:别|不要)忘(?:了|记)|(?:不用|不要|别|无需|不必)再?(?:问|等|管|确认|请示)(?:我|了|一下)*|务必|一定要|只|仅');
+const PART = sticky('(?:不用|不要|别|甭)再?(?:问|等|管)(?:我|了)*|走起|一下|一遍|一次|一波|上去|上面?|掉|吧|啊|呀|哈|哦|呗|啦|喽|咯|就行了?|就好|就可以了?|即可|试试|下(?=\\s*(?:吧|代码|这|$))|谢谢|\\s');
+const LINK = sticky('(?:并且?|而且|和|以?及|与|、|\\+|&{1,2}|\\/|and\\b|同时|顺便|一起|也|就|直接|再|然后|接着|完了?|之后|以后|后(?!端|台|面)|\\s)+');
 const BA = sticky('(?:把|将)\\s*');
 const ALSO = sticky('(?:也|都|单独|全部?|先|一起|一并|统一|分开|分别|各自|帮我|给我|可以|\\s)+');
 // 提交后面接着"传上去"（#235）：推送那一半由 PUSH_UPLOAD 认
@@ -147,7 +151,7 @@ const SIDE = sticky('(?:把\\s*)?(?:任务\\s*)?勾(?:上|选)?\\s*(?:' + NUM + 
   // "先拉再推送""合并到 dev 再推送"：git 自己的步骤，合并要写明合到哪
   '(?:git\\s+)?(?:pull|rebase|fetch)\\b|拉(?:取)?(?:一下)?(?:最新的?)?(?:代码)?|合并(?:到|进)\\s*(?:' + CHANNEL + NAME + '|主干|主分支|[\\u4e00-\\u9fa5]{1,4}分支)');
 // 干完这件接着干别的："提交然后继续做 c2"
-const NEXT = new RegExp('(?:(?:跟|和|给)我(?:说|讲|回)(?:一声|一下)$|(?:告诉|通知)我(?:一声|一下)?$|(?:我们|咱们?)(?:再|接着)?(?:看|做|搞|弄)(?:下一个|别的|其他的?)$|(?<=(?:再|然后|接着)\\s*)(?:改|说|弄|搞|看看?)$|(?:重启|重新启动|启动)\\s*(?:一下)?\\s*(?:前后端|后端|前端|服务|项目|应用|' + NAME + ')?\\s*(?:一下)?$|(?:(?:继续|接着)\\s*(?:做|改|写|干|看)?|(?:做|改|写|干|看)\\s*(?=' + NAME + '|' + NUM + '|下一))\\s*(?:下一个|下一项|' + WHICH + '|' + NUM + '|' + NAME + '|任务|变更)*(?:吧)?$)', 'iy');
+const NEXT = new RegExp('(?:(?:跟|和|给)我(?:说|讲|回)(?:一声|一下)$|(?:告诉|通知)我(?:一声|一下)?$|(?:我们|咱们?)(?:再|接着)?(?:看|做|搞|弄)(?:下一个|别的|其他的?)$|(?<=(?:再|然后|接着)\\s*)(?:改|说|弄|搞|看看?)$|(?:重启|重新启动|启动)\\s*(?:一下)?\\s*(?:前后端|后端|前端|服务|项目|应用|' + NAME + ')?\\s*(?:一下)?$|把\\s*(?:前后端|后端|前端|服务|项目|应用|' + NAME + ')\\s*(?:重启|重新启动|启动|起起来)(?:一下)?$|(?:(?:继续|接着)\\s*(?:做|改|写|干|看)?|(?:做|改|写|干|看|开)\\s*(?=' + NAME + '|' + NUM + '|下一))\\s*(?:下一个|下一项|' + WHICH + '|' + NUM + '|' + NAME + '|任务|变更)*(?:吧)?$)', 'iy');
 // 先做完什么。窄的四样都认；宽的（处理完、完成后）、带条件的（测试通过后、没问题就）只给提交、开工：推送、归档收不回来，带条件的不算
 const THING = '(?:代码|需求文档|需求|提案|文档|问题|意见|bug|功能|接口|页面|前后端|前端|后端|样式|注释|测试|自测|用例|任务|清单|编译|' + WHICH + '|' + NUM + '|' + NAME + ')*';
 const THEN = '(?:了|都)*\\s*(?:没(?:有)?问题了?)?\\s*(?:就|再|后(?!端|台|面)|之后|以后|然后|并|接着|\\s)*';
@@ -159,8 +163,9 @@ const IF_OK = sticky('(?:都|全部)?(?:编译|快检|构建|自测|测试|单�
 // 一条一条列的开头：1. 1、（1）（一）一、① - *
 const ITEM = /^\s*(?:[（(]?\d+[)）.、](?!\d)|[（(][一二三四五六七八九十]+[)）]|[一二三四五六七八九十]+、|[①-⑩]|[-*•·])\s*/;
 
-/** 一个分句里说了哪几样要做：从头到尾都认得才算，返回动作的名字；有一处不认识返回 [] */
-function ordersIn(clause) {
+const NAMED_SUBJECT = /^\s*(?:[a-z][a-z0-9]*(?:-[a-z0-9]+)+|c\d+)(?![\w-])/;
+/** 一个分句里说了哪几样要做：从头到尾都认得才算，返回动作的名字；有一处不认识返回 []。alone：整段话就这一个分句 */
+function ordersIn(clause, alone) {
   const s = clause.replace(ITEM, '').replace(/[（(][^（()）]*[)）]/g, ' ').replace(/[\s~～…"'“”‘’「」]+$/, '').trim();
   if (!s || s.length > 60) return [];
   let i = 0;
@@ -191,6 +196,8 @@ function ordersIn(clause) {
         if (!ba) subject = before;
       }
       const verb = eat(ACT[a]);
+      // "提交的代码""可以归档的，标绿"：说的是那样东西
+      if (/^\s*的/.test(s.slice(i))) return [];
       if (FREE[a]) eat(FREE[a]);
       if (a === 'apply' && /^开始(?:做|实现|开发)/.test(verb)) eat(FEATURE);
       let tail = eatAll(OBJ[a], PART);
@@ -199,7 +206,7 @@ function ordersIn(clause) {
       if (a === 'commit') tail += eat(/好了$/y);
       tail += eatAll(PART);
       // 对象在前面、又没有"把"："c1 归档""OA 推送"多半在说情况，要带"一下、吧、都、也"，或者后面还接着一个动作（"代码提交并推送"）才算
-      if (subject && !/一下|吧|都|也|全部|一起|分开|分别|各自|可以/.test(subject + tail)) stating = true;
+      if (subject && !/一下|吧|都|也|先|全部|一起|分开|分别|各自|可以/.test(subject + tail) && !all && !(alone && NAMED_SUBJECT.test(subject))) stating = true;
       if (a === 'commit') eat(NOT_PUSH);
       hit = a; got.push(a); break;
     }
@@ -214,6 +221,8 @@ function ordersIn(clause) {
     if (i >= s.length) break;
     // 两个动作之间要有"并、和、后、再"；只有"提交推送""提交推送归档"可以直接连着
     const link = eat(LINK);
+    // "提交后""归档完了""推送并"：话没说完，或者说的是那之后的事
+    if (i >= s.length) return [];
     if (!/\S/.test(link) && !(hit === 'commit' && sees(ACT.push)) && !(hit === 'push' && got.includes('commit') && sees(ACT.archive))) return [];
   }
   if (i < s.length || (stating && got.length < 2)) return [];
@@ -233,7 +242,7 @@ const WORD = { push: '推送', commit: '提交', archive: '归档', apply: '开�
 const LIST_INTRO = /[：:]\s*$/;
 const LIST_TODO = /(?:帮我|你(?:来|先|把|帮)?|依次|接下来|(?:做|处理|完成|改|修)(?:一下|完)?(?:这|下面|以下|如下)?(?:几|些)?(?:件|个|处|项)?(?:事|地方|问题|改动)?|按(?:下面|以下)的?(?:步骤|顺序)(?:来|做)?)\s*[：:]\s*$/;
 // 贴进来的命令输出：里面的 git push 是日志，不是让推
-const GIT_LOG = /^\s*(?:error|fatal|remote|hint|warning)\s*:|^\s*! \[/m;
+const GIT_LOG = /^\s*(?:error|fatal|remote|hint|warning|致命错误|错误|提示|警告)\s*[:：]|^\s*! \[|^\s*(?:Enumerating|Counting|Compressing|Writing) objects|^\s*Everything up-to-date|^\s*To (?:https?:|ssh:|git@)/m;
 
 // 一串步骤、按钮名（"保存，提交，归档三个按钮""提交，审核，归档三步"）：同一句里有个分句光是这种词，这一句是在列产品里的东西
 const PRODUCT_STEP = /^\s*(?:保存|审批|会签|办结|填写|打印|撤回|驳回|签字|盖章|登记|发起|转办|退回|作废)\s*$|[两三四五六七八\d]\s*(?:步|个(?:步骤|按钮|节点|状态|环节|阶段|操作|动作))\s*$/;
@@ -244,9 +253,9 @@ function flowSteps(lines) {
   const skip = new Set(); let run = [];
   const close = () => {
     const items = run.map((i) => lines[i].replace(ITEM, '').replace(/[\s。；;，,]+$/, ''));
-    const steps = items.some((x) => STEP_ITEM.test(x)) || (items.some((x) => BARE.test(x)) && items.some((x) => !ordersIn(x).length && !SPOKEN.test(x) && !DEV_NOUN.test(x)));
+    const steps = items.some((x) => STEP_ITEM.test(x)) || (items.some(bare) && items.some((x) => !ordersIn(x).length && !SPOKEN.test(x) && !DEV_NOUN.test(x)));
     // （一）（二）、一、二、、①②是写文档的写法，里面单独一个动作词的都不算
-    const formal = run.every((i) => /^\s*(?:[（(][一二三四五六七八九十]|[一二三四五六七八九十]+、|[①-⑩])/.test(lines[i])) && items.some((x) => BARE.test(x));
+    const formal = run.every((i) => /^\s*(?:[（(][一二三四五六七八九十]|[一二三四五六七八九十]+、|[①-⑩])/.test(lines[i])) && items.some(bare);
     if (run.length > 1 && (steps || formal)) run.forEach((i) => skip.add(i));
     run = [];
   };
@@ -262,39 +271,54 @@ function flowSteps(lines) {
 // 一句里前面还有别的话、后面只剩动作词的（"资料齐全，归档""有新待办，推送""流程办结，归档并推送"），多半在说业务流程。前面那句是下面这几种才算让它做：
 //   干完了活（"改完""自测通过"）；说给它听的（"页面出来了""没问题""就这样"）；派活的（"把日志去掉""加个字段""不用审"）；说原因的（"要上线"）
 // "推送吧""推送代码""改完推送"这种不光是动作词的不用看前面
-const VERB = '(?:推送|push|提交|commit|归档|archive|开工|(?:开始)?实施)';
-const BARE = new RegExp('^\\s*(?:(?:再|然后|就|并且?|最后|接着|之后|也|都|先|直接)\\s*)*' + VERB + '(?:\\s?(?:(?:并且?|和|与|及|、|再|然后|后|\\+|/)\\s?)?' + VERB + ')*\\s*$', 'i');
-const DID_WORK = '(?:改|修|做|写|弄|搞|调|补(?!充)|加|删|跑|编译|快检|测|自测|测试|审(?!批|核)|审查|复审|看|验收|核验|核对|检查|验证|联调|重构|优化|合并|实现|开发|回退|回滚|拉|装|搞定|定稿|解决|处理|提交|推|打包|发版|上线)';
+// 需求里也常见的"可以归档""及时归档""推送即可""这些都推送"一样看不出是哪种，也要看前面那句
+const VERBS = /推送|推(?!荐|断|迟|广|理|导|进|动)|push\b|提交|commit\b|归档|archive\b|开工|(?:开始)?实施/gi;
+const NEUTRAL = new RegExp('并且?|而且|然后|接着|接下来|之后|以后|最后|同时|直接|可以|及时|立即|立刻|马上|依次|按(?:照)?|照|计划|步骤|顺序|统一|一起|一并|单独|分开|分别|各自|务必|一定要|继续|开始|进行|执行|即可|就好|行了?|一次|一遍|已?完成的|任务|需求|[再就也先能只仅了完后把将对和与及、+/]|' + NUM + '|' + WHICH, 'gi');
+const bare = (c) => { const x = c.replace(VERBS, '\u0001'); return x.includes('\u0001') && !x.replace(NEUTRAL, '').replace(/[\u0001\s]/g, ''); };
+const DID_WORK = '(?:改|修|做|写|弄|搞|调|补(?!充)|加|删|去掉|跑|编译|快检|测|自测|测试|审(?!批|核)|审查|复审|看|(?<!校)验(?!证码|资)|试(?!用|题|卷|岗|点|行)|验收|核验|核对|检查|验证|联调|重构|优化|合并|实现|开发|回退|回滚|拉|装|搞定|定稿|解决|处理|提交|推|打包|发版|上线)';
 const SPOKEN = new RegExp(DID_WORK + '[^，,]{0,6}(?:完|好|过|通过|没(?:有)?问题|成功)\\s*$|定稿\\s*$|(?:改|修|调|加|删|补|换|去|优化|处理|看|查|弄|搞|回退|回滚|还原|撤)(?:一下|下|掉|上|回|到[^，,]{0,8})\\s*$'
   // "页面出来了""跑通了""能跑了""不审了""下班了"：说给它听的；"到期了""领导批了"是业务
   + '|(?:' + DID_WORK + '|页面|接口|列表|按钮|字段|样式|功能|代码|报错|bug|问题|导出|导入|分页|需求|提案|变更|任务|表头|脚本|能|不|没|认|下班|走|催(?!办)|同意|确认|定|行|好|可以|ok|对上|差不多|够)[^，,]{0,8}(?:了|啦)\\s*$'
   + '|^\\s*(?:好|行|可以|嗯|对|是|ok|来|冲|走)+(?:的|了|吧|呀|啊|滴|嘞|哒)*\\s*$|^\\s*(?:没(?:有|啥|什么)?(?:问题|毛病|事|意见|别的)|就?这些|同意|确认|收到|不错|挺好|(?:都|全部?)?通过了?\\s*$|就?这样|先这样|这么着|都行|随便|听你的)|(?:没(?:有)?(?:问题|毛病|错|别的)|问题不大|全绿|推荐的?|预期一致|预期)\\s*$|^.{0,3}(?:可以|行|正常|不错|ok)\\s*$|没(?:有)?(?:报错|异常|冲突)\\s*$|(?:页面|接口|列表|功能|导出|导入|样式)[^，,]{0,4}(?:可以|正常|不错|ok)\\s*$'
   + '|^\\s*(?:(?:先|再|然后|帮我|你|请|顺便|另外|还有|这次|直接|就)\\s*)*(?:把|将|不|别|跳过|只|按|改|修|加(?!盖)|删|去掉|调|优化|重构|换|跑|编译|拉|合并|写|自?测|审(?![批核])|复审|复验|验证|git\\b)'
+  // "流水线绿了""rebase 完了""没有遗漏""警告不用管""紧急修复"
+  + '|(?:绿|好使|跑起来|(?:颜色|样式|格式|位置|大小)[^，,]{0,3}(?:对|正常))了\\s*$|(?<![a-z])' + CHANNEL + '(?!(?:sap|pdf|excel|word|wps)\\b)[a-z]{3,}[^，,]{0,10}了\\s*$|没(?:有)?(?:什么|别的|任何|其他)?(?:遗漏|遗留|漏|冲突|报错|改动)[^，,]{0,3}$|(?:不用|别|不要)管|紧急(?:修复|上线|发版)|(?:hot|bug)\\s*fix|(?:就|先)这么'
   + '|上线|发版|演示|下班|(?:明天|回头|剩下|其余)[^，,]{0,6}(?:弄|做|改|说|搞|继续|不管|处理)|再说|(?:^|很|着|比较|有点|太)急|急(?:用|需|着)|赶紧|抓紧|快点|时间紧|来不及|催(?!办)[^，,]{0,3}$|等着|要看|要用|要拉|(?:确认|同意|点头)了|(?:就|先)这样', 'i');
 // 业务里的单据、手续、经办的人：同一小句里没说到页面、接口这类开发的东西，就是在说业务。审批、流程、公告这些两可，说了改好了、修完了的不算业务（"审批流程改好了，提交"）
 const PAPER = /施工|竣工|监理|招标|投标|合同|公文|单据|单子|(?:申请|审批|请假|报销|采购)单|图纸|材料|资料|手续|许可|证照|发票|档案|付款|印章|签字|盖章|签章|审批人|经办|申请人|发起人|承办|管理员|经理|主管|财务|人事|供应商/;
-const DEV_NOUN = /页面|接口|列表|按钮|字段|样式|功能|代码|逻辑|校验|报错|bug|问题|弹窗|查询|导出|导入|分页|需求|提案|变更|任务|模块|组件|表头|文案|脚本|配置|流程图|说(?:了|可以|没)|(?:同意|点头|确认)了/i;
-const FLOW = /公告|通知|[日周月年]报|报表|名单|会议|考勤|预算|凭证|附件|状态|待办|已办|办结|流程|审批|批示|公示/;
+const DEV_NOUN = /页面|接口|列表|按钮|字段|样式|功能|代码|改动|逻辑|校验|报错|bug|问题|弹窗|查询|导出|导入|分页|需求|提案|变更|任务|模块|组件|表头|文案|脚本|配置|流程图|说(?:了|可以|没)|(?:同意|点头|确认)了/i;
+const FLOW = /公告|通知|[日周月年]报|报表|名单|会议|考勤|预算|凭证|附件|状态|待办|已办|办结|流程|审批|批示|公示|纪要|值班|督办|培训|总结|会签|签收|受理|立项|申请|到期|[超逾]期|验收合格/;
 const FIXED = /(?:改|修|调|优化|重构|实现|开发|加|删|补)(?:完|好|掉|了|过)/;
 // 说的是要发出去的东西（"消息配置好了，推送""公告写好了，推送"）：改好了、修完了的是在说代码，别的是在说业务（复审 R23）
 const SENT = /消息|短信|邮件|微信|钉钉|通知|公告|待办|提醒/;
+// 产品里的人在页面上做的事
+const USING = /^\s*(?:用户|系统|后台|人员|对方)?\s*(?:点(?:击|确|保|一下)|勾选|选中|选择|填写|填完|输入|录入|上传|弹出|登录)/;
+const business = (x) => !DEV_NOUN.test(x) && (PAPER.test(x) || ((FLOW.test(x) || USING.test(x)) && !FIXED.test(x)));
+// 需求里不会说的几个词：前面那句带着它们，就是在说代码（"我这边没别的改动，可以推送了"）
+const CODE_WORD = /(?<!机构|组织|信用|编|部门|科目|行业|币种)代码(?!表|项|值|字典)|改动|分支(?!机构|公司)|bug|\bgit\b/i;
+// 提交、开工在一句短话里只排除说业务的（"怕丢，先提交""选第一种，开工"都算）。下面这些没有单据、流程的字，也是在说业务
+const OFFICE = /草稿|登记|核对无误|金额|签(?:完|了|批|订)|批(?:了|完|准|过|量)|领导(?!要|催|说|在|等|急)|进场|到位|齐(?:全|了|备)|截止|超[时过]|条件|每(?:天|周|月|年|日)|人员[^，,]{0,2}[到齐进签]|保存|表单|填(?:写|完|好|了)|未处理|历史数据|[^好行以题对是荐说定改写做选]的\s*$/;
+const office = (x) => business(x) || (OFFICE.test(x) && !DEV_NOUN.test(x) && !FIXED.test(x) && !/改成|改为|换成/.test(x)) || /^[^a-z]*校验(?:无误|结果|成功|通过|完)|(?:新增|修改|删除|编辑|查询|查看|保存)、/i.test(x);
 function spokenTo(before) {
   const rest = before.filter((x) => !ordersIn(x).length); if (!rest.length) return true;
-  const business = (x) => !DEV_NOUN.test(x) && (PAPER.test(x) || (FLOW.test(x) && !FIXED.test(x))); const last = rest[rest.length - 1];
+  const last = rest[rest.length - 1];
   if (SENT.test(last) && !FIXED.test(last) && !/(?:功能|模块|页面|接口|代码)[^，,]{0,4}(?:完|好)/.test(last)) return false;
-  return !rest.some(business) && (AFTER.test(last) || SPOKEN.test(last));
+  return !rest.some(business) && (AFTER.test(last) || SPOKEN.test(last) || CODE_WORD.test(last));
 }
+/** 推送、归档：只说了"都、全部、两个、剩下的"，没说是代码、仓库还是变更（"两个都推送""剩下的也归档吧"）。"把这些推送一下""推送这些"是在派活，不在内 */
+const SOME = new RegExp('都|也|全|一起|一并|统一|分开|分别|单独|各自|依次|按顺序|只|仅|务必|一定要|及时|这|那|所有|其|别的|剩|每|各|整个|里|[上下前后]面|' + NUM);
+function vague(c) { const head = c.slice(0, Math.max(0, c.search(/推|归档/))).replace(/^\s*(?:那就|这就|那(?![些个几两边]))/, ''); return !!head && !/[把将]|[\d几两二三四五六]\s*笔/.test(head) && SOME.test(head) && bare(c.replace(/吧|一下|啊|呀|哦|呗|啦|喽|咯/g, '')); }
 
 // 列着需求的几行里夹着的派活话（"需求如下：1.…… 2.…… 改完提交"）：带"改完、吧、帮我"的，整句又认得出的，照算
 const MEANT = /(?:改|修|做|写|弄|搞|测|审|跑|补)(?:完|好|过)|吧|帮我|你/;
 const meant = (line) => MEANT.test(line) && line.split(/[，,。；;]/).some((c) => ordersIn(c).length);
 
-/** 每个分句，带着前面是不是有"等……"如果……"、说"什么时候"的那几句、是不是在问 */
+/** 每个分句，带着前面是不是有"等……"如果……"、说"什么时候"的那几句、是不是在问。分号隔开的几句算一串（g 一样），前面说的什么接着带；prev 是上一句 */
 function clausesOf(text) {
-  const out = []; let list = false; let no = 0; const lines = text.replace(/([；;。，,\s])(?=[（(]?\d+[)）、]\s*[^\d\s])/g, '$1\n').split('\n'); const steps = flowSteps(lines);
+  const out = []; let list = false; let no = 0; let g = 0; let after = []; let before = []; let prev = []; const lines = text.replace(/([；;。，,\s])(?=[（(]?\d+[)）、]\s*[^\d\s])/g, '$1\n').split('\n'); const steps = flowSteps(lines);
   let tail = lines.length - 1; while (tail > 0 && !lines[tail].trim()) tail--;
   for (let n = 0; n < lines.length; n++) {
-    const line = lines[n];
+    const line = lines[n]; let joined = false; if (!line.trim()) prev = before = [];
     // "需求如下：……"列完了，隔一个空行、最后一行写"开工"：是在派活，不是列的内容
     if (n === tail && n > 1 && !lines[n - 1].trim() && lines[n - 2].trim() && !LIST_INTRO.test(lines[n - 2])) list = false;
     if (steps.has(n) && !meant(line)) continue;
@@ -303,11 +327,12 @@ function clausesOf(text) {
     if (list && line.trim() && !meant(line) && (item || line.trim().length <= 12)) continue;
     if (line.trim()) list = false;
     for (const sentence of line.split(/(?<=[。；;！!？?])/)) {
-      no++; let first = true; const end = /[？?]\s*$/.test(sentence); let wait = false; let cond = false; let people = false; let after = []; let before = [];
+      no++; let first = true; const end = /[？?]\s*$/.test(sentence); let wait = false; let cond = false; let people = false;
+      if (!joined) { g++; prev = before; before = []; after = []; } joined = /[；;]\s*$/.test(sentence);
       const parts = sentence.replace(/[。；;！!？?]\s*$/, '').split(/[，,]/);
-      if (parts.some((c) => PRODUCT_STEP.test(c))) continue;
+      if (parts.some((c) => PRODUCT_STEP.test(c))) { before = before.concat(parts).slice(-8); continue; }
       for (const c of parts) {
-        if (c.trim()) { out.push({ text: c, wait, cond, people, after, before, ask: end, n: no, first }); first = false; }
+        if (c.trim()) { out.push({ text: c, wait, cond, people, after, before, prev, ask: end, n: no, g, first }); first = false; }
         // 只留最近几小句：一行几千格的表格贴进来，每格都往前看一遍会卡
         if (c.trim()) before = before.concat(c).slice(-8);
         if (AFTER.test(c)) after = after.concat(c).slice(-4);
@@ -320,37 +345,14 @@ function clausesOf(text) {
 const WHOLE = (src) => new RegExp('^\\s*' + src + '\\s*(?:吧|一下)?\\s*$', 'i');
 const COMMIT_MORE = WHOLE(PREFIX + '(?:' + COMMIT_SPLIT + '|' + COMMIT_SOFT + '|' + COMMIT_BA + ')');
 const PUSH_MORE = WHOLE('(?:(?:那就?|请|现在|直接|确认|同意|可以|帮我|不)\\s*)*(?:' + SQUASH_PUSH + '|合并\\s*(?:push|推送)|(?:按(?:照)?|照)(?:这个|刚才的|上面的)?计划\\s*(?:合并\\s*)?(?:push|推送))');
-const ARCHIVE_MORE = WHOLE(PREFIX + '(?:对|将|把)\\s*[^，,。；;！!?？\\n]{0,16}?(?:提案|变更|change|需求|任务)[^，,。；;！!?？\\n]{0,8}?(?:进行|做|执行)\\s*归档');
+const ARCHIVE_MORE = WHOLE(PREFIX + '(?:对|将|把)\\s*[^，,。；;！!?？\\n]{0,16}?(?:提案|变更|change|需求|任务|\\bc\\d+|[a-z][a-z0-9]*(?:-[a-z0-9]+)+)[^，,。；;！!?？\\n]{0,8}?(?:进行|做|执行)\\s*归档');
 // "把 1.1 做了""把 add-y 的 1.1 做了""第 3 项做完"
 const TASK_NO = '(?:\\d+\\.\\d+|第\\s*\\d+\\s*项)';
 const TASK_MORE = new RegExp('^\\s*(?:(?:先|再|然后|接着|帮我|你|请|继续)\\s*)*(?:把|将)?\\s*(?:' + NAME + '\\s*(?:的|里的?)\\s*)?(?:任务\\s*)?' + TASK_NO + '(?:\\s*(?:和|、|到|-|~)\\s*' + TASK_NO + ')*\\s*(?:也|都|先)?\\s*(?:做了|做完|做掉|做一下|实现(?:了|一下)?|开发(?:了|一下)?|(?:打|勾)上?勾?)\\s*(?:吧|一下)?\\s*$');
 // 整行就是一条命令的：git commit -m "…"
 const RAW_COMMIT = /^\s*(?:git\s+add\s[^\n]*?&&\s*)?git\s+(?:-C\s+\S+\s+)?commit(?:\s+-[^\n]*)?\s*$/im;
-/**
- * 推送、归档只能收紧（#462，仓库主人 2026-11-12 定的"只放宽提交"）：2026-12-29 之前认得出的几种句式原样留着当第一道，过了再按整个分句认。
- * 以前认不出的（"代码推送一下吧""git push""c1 归档吧"）照旧不认，整个分句认得出也不算。要放宽得先问仓库主人
- */
-const AT = '(?:^|[，,。；;\\n])\\s*';
-const KNOWN = {};
-for (const a of ['push', 'archive']) {
-  const op = TOPIC[a]; const end = '(?!\\s*' + NOUN + ')';
-  KNOWN[a] = {
-    no: new RegExp('(?:' + NO_WORDS + ')[^，,。；;！!\\n]{0,10}' + op, 'i'),
-    // 分句开头、"把……推送"、"改完推送"、"可以推送了"
-    yes: new RegExp(AT + '(?:\\d+[.、]\\s*)?' + PREFIX + op + end + '|^(?:请)?(?:把|将)[^，,。；;！!?？\\n]{1,48}' + op + '\\s*(?:吧|一下|一次)?[\\s。！!]*$'
-      + '|(?:改|修|做|弄|写|搞|测|审|处理|跑)(?:完|好)(?:了)?\\s*(?:就|再|后|之后|以后|然后)?\\s*' + op + end + '|' + AT + '(?:那就|现在|好了?|行了?)?\\s*(?:可以|能)\\s*' + op + '\\s*了[\\s。！!]*$', 'i'),
-    then: new RegExp('(?:然后|之后|以后|再|后|并且|并|和)\\s*' + op + end, 'i'),
-  };
-}
-KNOWN.push.more = new RegExp('^(?:(?:请|现在|确认|同意|可以)\\s*)*(?:合并\\s*(?:push|推送)|(?:按(?:照)?|照)(?:这个|刚才的|上面的)?计划\\s*(?:合并\\s*)?(?:push|推送))[\\s。！!]*$|' + AT + '(?:(?:请|现在|直接|确认|同意|可以|帮我)\\s*)*' + SQUASH_PUSH
-  + '(?!\\s*' + NOUN + ')|' + AT + '(?:那就|好|好的|行|可以|直接)?[，,\\s]*推(?:吧|一下|上去|到远端)(?:吧)?[\\s。！!]*$|(?:把|将)[^，,。；;！!?？\\n]{1,30}推(?:上去|到远端)', 'i');
-KNOWN.archive.more = new RegExp(AT + PREFIX + '(?:对|将|把)\\s*[^，,。；;！!?？\\n]{0,16}?(?:提案|变更|change|需求|任务)[^，,。；;！!?？\\n]{0,8}?(?:进行|做|执行)\\s*' + TOPIC.archive + '\\s*(?:吧|一下)?\\s*(?:$|[，,。；;！!\\n])', 'i');
-function known(s, action) {
-  const k = KNOWN[action];
-  return !k || (!k.no.test(s) && (k.yes.test(s) || k.more.test(s) || (k.then.test(s) && !/(?:解释|讲解|举例|讨论|听说|他说|你说|之前说|之前会)/.test(s))));
-}
 // 分句里连这几个字都没有的不用往下认：上面的正则第一次用要编译几十毫秒，钩子每次都是新进程，大多数话里根本没提这件事
-const HINT = { push: /推|push/i, commit: /提交|commit/i, archive: /归档|archive/i, apply: /apply|开工|开干|开搞|开始|实施|任务|代码|提案|清单|方案|tasks|[做干勾]|实现|执行|开发/i };
+const HINT = { push: /推|push|传/i, commit: /提交|commit/i, archive: /归档|archive/i, apply: /apply|开工|开干|开搞|开始|实施|任务|代码|提案|清单|方案|tasks|[做干勾]|实现|执行|开发/i };
 // 说完又收回、又要等一等的："推送，等我看完再说""推送。算了，先别""推送（明天）"，前面说的不算了。后面说的是别的动作的（"提交，先别推送"）不管
 const TAKE_BACK = /^\s*(?:(?:不过|但是?|可是|不对|哦|呃|额|嗯|那)\s*)*(?:算了|先别\s*(?:了|急|动手|开始|(?:改|写|动)代码)?\s*$|(?:别|不)了\s*$|(?:还?(?:要|得|先)\s*)?等\s*(?:我(?!\s*(?:回来|来|开完会|忙完|吃完饭)(?:再|后)?\s*(?:看|检查|验|测))|领导|客户|用户|他|她|测试|确认|通知|(?:等|一下|一等)\s*$)|(?:明天|后天|回头|晚点|晚些|稍后|下周|改天|以后)\s*(?:再说|再弄|再做|吧)?\s*$|不是现在|还没(?:好|完|看)(?:完|好)?\s*$|暂缓|缓缓|先放(?:着|一放|一边)?\s*$)/;
 const OTHERS = { push: /提交|commit|归档|archive|开工|实施|发布|部署/i, commit: /推|push|传|归档|archive|开工|实施|发布|部署/i, archive: /推|push|提交|commit|开工|实施|发布|部署/i, apply: /推|push|提交|commit|归档|archive|发布|部署/i };
@@ -360,25 +362,54 @@ function takenBack(list, k, action) {
   const c = list[k]; const m = IN_BRACKET.exec(c.text); if (m && !OTHERS[action].test(m[1])) return true;
   return list.some((x, i) => i > k && (x.n === c.n || (x.n === c.n + 1 && x.first)) && TAKE_BACK.test(x.text) && !OTHERS[action].test(x.text));
 }
+// "提交，推送等我通知"：后面一小句开头说的是另一样动作
+const NEXT_ACT = /^\s*(?:先|再|然后|但是?|不过|别|不要|不用|暂不)*\s*(?:推|push|提交|commit|归档|archive|开工|实施)/i;
+// 后面接着说出了什么事："推上去，报错了""推到 main，提示没权限"
+const BROKEN = /报错|失败|没反应|卡(?:住|死)|超时|被拒|出错|不成功|没权限|推不上/;
+// 全大写的多半是产品里的系统、格式（"推送到 SAP""OFD 归档吧"），变更名、分支、仓库很少这么写
+const SYSTEM = /(?<![\w-])(?!OK(?![A-Za-z])|HEAD\b)[A-Z][A-Z0-9]{1,7}(?![\w-])/;
+const HANGING = /(?:后|之后|以后|完了?|再|然后|并且?|和|接着)\s*$/;
+// 动作词后面跟着这些，说的是出了什么事、产品接着怎么反应（"推送，报错了""提交，提示成功"）
+const THEN_WHAT = /报错|失败|没反应|卡(?:住|死)|超时|被拒|出错|不成功|提示(?!词)|弹出|弹窗|跳转|刷新|关闭(?:页面|窗口)|生成(?:一[条个份])?(?:编号|档号|记录|单据)|不再(?:显示|出现)|(?:记录?|写入?)(?:一条)?(?:操作)?日志|状态(?:改|变|更新)|不(?:再)?(?:允许|能|可以?)(?:修改|编辑|删除|撤回)|^\s*(?:完成|结束)\s*$/;
 /** 推送、提交、归档、开工：有没有一个分句整个就是在说做这件事 */
 function permitSaid(text, action) {
+  if (!HINT[action].test(text)) return false;
   // 贴进来几万字的（日志、表格）：让它做什么写在开头或结尾，中间不看
   // 切在半行上的那一截去掉："……,归档,提交,北京"切出来剩一个"提交"就认错了
   const s = text.length > 20000 ? text.slice(0, 10000).replace(/\n[^\n]*$/, '') + '\n' + text.slice(-10000).replace(/^[^\n]*\n/, '') : text;
   if (action === 'apply' && /^(?:按照现在的方案修改|开始吧|可以开始了|可以(?:做|开工|实现)了)[\s。！!]*$/.test(s)) return true;
-  // "传上去""上传到仓库"（#235）：整个分句的认法和不算的几种另有一套，见 PUSH_UPLOAD
-  const list = clausesOf(s);
-  if (action === 'push' && PUSH_UPLOAD.test(s) && !PUSH_UPLOAD_NO.test(s) && !list.some((x) => TAKE_BACK.test(x.text) && !OTHERS.push.test(x.text))) return true;
-  if (!known(s, action)) return false;
-  const log = GIT_LOG.test(s);
+  const list = clausesOf(s); const log = GIT_LOG.test(s); const strict = action === 'push' || action === 'archive';
   if (action === 'commit' && !log && RAW_COMMIT.test(s)) return true;
+  // 自己敲过的命令也会贴进来（"git push\n报错了，帮我看看"）：写成命令的，整段都是命令、都在派活才算
+  const typed = strict && /^\s*(?:git|openspec)\s/im.test(s) && s.split('\n').some((l) => l.trim() && !/^\s*(?:git|cd|openspec)\s/i.test(l) && !l.split(/[，,。；;]/).some((x) => ordersIn(x).length));
+  const upload = action === 'push' && !PUSH_UPLOAD_NO.test(s);
   return list.some((c, k) => {
-    if (c.ask || !HINT[action].test(c.text) || (log && /^\s*\$?\s*git\s/i.test(c.text))) return false;
+    if (c.ask || !HINT[action].test(c.text)) return false;
     if (action === 'commit' ? c.people : c.wait || (c.cond && action !== 'apply')) return false;
-    if (BARE.test(c.text) && !spokenTo(c.before)) return false;
-    if (!c.after.every((x) => ordersIn(x + WORD[action]).includes(action))) return false;
-    const said = ordersIn(c.text).includes(action) || (action === 'commit' && COMMIT_MORE.test(c.text)) || (action === 'push' && PUSH_MORE.test(c.text)) || (action === 'archive' && ARCHIVE_MORE.test(c.text)) || (action === 'apply' && TASK_MORE.test(c.text));
-    return said && !takenBack(list, k, action);
+    const later = []; for (let i = k + 1; i < list.length && list[i].g === c.g; i++) later.push(list[i]);
+    if (/^\s*\$?\s*(?:git|openspec)\s/i.test(c.text) && (log || typed || later.some((x) => THEN_WHAT.test(x.text)))) return false;
+    const after = (word) => c.after.every((x) => ordersIn(x + word).includes(action));
+    // "传上去""上传到仓库"（#235）：认法和不算的几种另有一套，见 PUSH_UPLOAD。没说到代码、仓库的要看前面（"选择文件，上传，系统解析"）
+    if (upload && PUSH_UPLOAD.test(c.text) && (/代码|仓库|远|git|提交|改动|这几[笔条]/i.test(c.text) || spokenTo(c.before)) && after('推送')) return !takenBack(list, k, action);
+    // "提交后，推送""提交完，看下一个"：接上后一小句认得出的算；"提交后，跳转到列表页"说的是那之后的事
+    const text = later.length && HANGING.test(c.text) ? c.text + later[0].text : c.text;
+    const said = ordersIn(text, list.length === 1).includes(action) || (action === 'commit' && COMMIT_MORE.test(c.text)) || (action === 'push' && PUSH_MORE.test(c.text)) || (action === 'archive' && ARCHIVE_MORE.test(c.text)) || (action === 'apply' && TASK_MORE.test(c.text));
+    // "c1、c2 都验收过了，一并归档"：前面在说干完了活，"都、一并"说的就是那些
+    if (!said || (strict && vague(c.text) && !(c.before.length && spokenTo(c.before)))) return false;
+    // "审批通过，归档一下"：前面说的是业务，后面又没说到代码、仓库、变更名
+    if (strict && !/代码|改动|提交|仓库|远端|远程|分支|子项目|前端|后端|变更|提案|[a-z]{2,}|\d/i.test(c.text) && c.before.some((x) => business(x) && !/上线|发版/.test(x))) return false;
+    // "推上去以后再说""推到 main 以后再弄"：是往后放（"先推上去再说"是现在就推）
+    if (strict && (/后\s*再\s*(?:说|看|弄|搞|改|议|定)/.test(c.text) || SYSTEM.test(c.text) || (action === 'archive' && /(?<![\w-])[A-Z][A-Za-z]+(?![\w-])/.test(c.text.replace(/OK/g, ''))))) return false;
+    if (strict && later.some((x) => BROKEN.test(x.text) && !/不管|别管|忽略|没关系/.test(x.text))) return false;
+    if (bare(c.text)) {
+      // "可以提交了""怕丢，先提交""选第一种，开工"：是在跟它说话，前面那句只要说的不是业务就算；推送、归档一律要看得出是派活
+      const told = !strict && ((/^(?:(?!就).|那就)*(?:可以|能|该)/.test(c.text) && /了\s*$/.test(c.text)) || (k === list.length - 1 && s.length <= 40 && !s.includes('\n')));
+      if (told ? c.before.some(office) : !spokenTo(c.before)) return false;
+      if (strict && !c.before.length && c.prev.some(business)) return false;
+      // "推送，对方确认后归档""提交，报错了"：后面接着说业务、说出了什么事的
+      if (later.some((x) => !ordersIn(x.text).length && !NEXT_ACT.test(x.text) && (THEN_WHAT.test(x.text) || (business(x.text) && !SPOKEN.test(x.text))))) return false;
+    }
+    return after(WORD[action]) && !takenBack(list, k, action);
   });
 }
 
@@ -391,9 +422,9 @@ function denied(text, action) {
   if (action === 'push' && /(?:先别|别|不要|不用|先不|暂不|暂时不|不)\s*(?:再|急着|着急|现在|直接)?\s*推(?![荐断迟广理导进动出演算举翻敲测])/.test(s)) return true;
   // "提交前我再看看"：动作词紧跟"前"是在说那之前的事（"提交前端代码"不算）
   // 动作词后面的"不要""先别"说的是另一件事（"git commit 不要 push""提交，先别推送"，#472）：不算否定这一件
-  // 只放宽提交（推送、归档的认法只能收紧）
+  // 只给提交用：推送、归档后面同一小句里说了"不要"的，照旧算否定
   const OTHER = action === 'commit' ? '(?!\\s*(?:git\\s+)?(?:push\\b|推送|推上去|推到|推|上传|发布|部署|合并))' : '';
-  const BEFORE = action === 'commit' ? '前(?!后?端|台|面)' : '前(?![端台面])';
+  const BEFORE = '前(?!后?端|台|面)';
   const no = new RegExp('(?:' + (PERMIT.has(action) ? NO_WORDS_PERMIT : NO_WORDS) + ')[^，,。；;！!\\n]{0,10}' + op + '|' + op + '[^，,。；;！!\\n]{0,12}(?:(?:先缓缓|先别|不要|暂缓|先等)' + OTHER + '|等一下|晚点|稍后|后再说|以后再说|等等|还没|之前|以前)|' + op + '\\s*' + BEFORE + '|(?:是否|要不要|能不能|可不可以)[^，,。；;！!\\n]{0,6}' + op + '|' + op + '[^，,。；;！!\\n]{0,20}(?:[？?]|怎么|怎样|如何|什么|为什么|会不会|我自己|我来|留给我)', 'i');
   return no.test(s) || /^(?:暂停|先停|等等|等一下|取消)[\s，,。！!]/.test(s);
 }

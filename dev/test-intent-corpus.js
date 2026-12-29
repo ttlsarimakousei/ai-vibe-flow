@@ -4,6 +4,7 @@
  * 加一个新说法，先在这里加一行"应认"或"不应认"，再改 kit/lib/intent.js。认错（把问句、抱怨、否定当许可）比认漏更糟：
  * 认漏只是多问一次，认错就替用户做了决定。
  * 2026-12-29（全量审核 A1—A5）：推送、提交、归档、开工改成整个分句就是这件事才算，提问框先看问的是什么。整条钩子的在 test-feedback1229.js。
+ * 同一天仓库主人说推送、归档也放开（"把代码推送到远端""推到 main""可以推了"以前不认），替代 2026-11-12 的"只放宽提交"（#462）。
  * 用法：node dev/test-intent-corpus.js [旧版的 vibe-kit 目录]
  */
 const fs = require('fs');
@@ -45,7 +46,7 @@ const PERMIT_YES = L({
       + '|推送到线上仓库|解决冲突后推送|冲突解决完再推送|合并后推送|推送一波|可以 push 了|把列表改成分页，然后推送',
   archive: '做完归档|自测通过，归档 a1|别等我，做完就归档|把日志那行去掉，然后再归档|归档 half-z|审完了，归档 gate2|全自动做完，然后归档|3.3 我执行过了，接着归档|都测试完了，归档吧|开工，勾 6.1 并归档|归档 add-export|归档这个变更|归档一下|把 add-export 归档|把这几个变更都归档'
       + '|归档 c1 和 c2|归档所有做完的变更|验收过了，归档|没问题，归档|归档 订单导出|归档并提交|先归档 c1|归档这个提案'
-      + '|一并归档|补完文档再归档|同步规格后归档|可以 archive 了',
+      + '|补完文档再归档|同步规格后归档|可以 archive 了',
   apply: 'apply|提案看过了，开工 add-export|开工|开工 add-export|做吧|开始实施|定稿并开工|开工 c1|实施|开工，勾 6.1 并归档|开工，但不要归档|开始实施 feat-019|不发了，你直接执行代码吧|开始吧|开始实施（自动）|开始实施，别动数据库|别自动了，开工吧|开工 oa 那个'
       + '|开工 no-such-change|执行 apply|按提案做|开始实现|apply 开工|实施（每步问我）|开工吧|可以开工了|没问题，开工|好，开始实施吧|那就开工|行，那就按提案做吧|直接写代码吧|你直接改代码吧|把 1.1 做了|第 3 项做完|执行任务 1.1|做剩下的任务|开始做 1.1|开始做导出功能|审完就开工|c2 开工吧'
       + '|先开工 c1，c2 之后再说|开工 订单导出|继续开工|马上开工|开始实施 add-x 这个变更|不提交，接着开工|实施吧|开工！|按任务清单做|照提案做吧|可以开始实施了|确认开工|开始写代码'
@@ -69,10 +70,17 @@ const PERMIT_NO = L({
       + '|开始实施 方案二|开始实施前先补充需求|开始时间不对|执行按钮点了没反应|执行情况统计不对|晚点再开工|明天开工|等我看完再开工|实施任务加个负责人|开工页面加一个字段|开工单|实施人员选不了|写任务清单|按清单导出|第 3 项做完了怎么没打勾|项目实施|开工时间|实施进度|不开工了|开工的事先放放|实施中|开工成功|实施单位必填'
       + '|开工才能报进度|做任务分配|按清单逐项验收|apply 机制有问题|写需求的时候先别开工，规格还要改|开工 / 还要改 / 先不做',
 });
-// 整个分句认得出、可是以前就认不出的：推送、归档只能收紧（#462，2026-11-12 定的"只放宽提交"），照旧不认。要放宽得先问仓库主人
-const STILL_NO = L({
-  push: '代码推送一下吧|分功能推送代码|两个子项目都推送|两个仓库都推一下|提交推送|git push|git push origin main|不用问我直接推送|记得推送|把代码push上去',
-  archive: 'c1 归档吧|把c1归档了|归档了吧|把做完的都归档了|推送完归档',
+// 推送、归档放开以后认得出的（2026-12-29 之前都不认，要再说一次）
+const OPENED = L({
+  push: '把代码推送到远端|推到 main|推到 dev|推到主干|推到远程仓库|推到gitlab上|可以推了|能推了|现在可以推了|代码推送一下吧|代码也推送一下|两个子项目都推送|两个仓库都推一下|子项目都推一下|壳子也推一下|都推上去|推代码|推一下代码|推 dev|推 dev 分支|把代码推了|把代码push上去|把没推的都推了|把刚提交的那两笔推上去|今天的改动都推上去|前端的先推|后端的也推一下|把 dev 分支推送到远端|将代码推送到远端|把这次的提交推送了'
+      + '|提交推送|改完提交推送|提交、推送|提交+推送|提交以及推送|提交完推|提交然后推|改完直接推|提交并推一下|推送前后端|推送壳子和子项目|git push|git push origin main|git push -u origin dev|git -C . push origin main|不用问我直接推送|记得推送|麻烦推送一下|帮我推一下|辛苦，推一下|可以了，推|行，推|推，别等了|先推上去|再推一次|推送试试'
+      + '|本地测完了，推到 dev|先推到 dev，我让测试看|测试环境要用，推到 test 分支|晚上部署，先推上去|提交并推到 dev|提交到本地，然后推到 dev|日志去掉了，提交推送|更新说明也写了，提交推送|两个仓库都改完了，都推送|流水线绿了，推送|rebase 完了，推送|没有遗漏，推送|警告不用管，推送|紧急修复，推送|hotfix，推送|我先去开会，你提交推送|我这边没别的改动，可以推送了',
+  archive: 'c1 归档吧|把c1归档了|c1 和 c2 都归档|把做完的都归档了|推送完归档|add-export 可以归档了|三个变更都归档|把变更归档了|把 add-export 和 add-import 归档了|先把 c1 归档了|都归档掉|openspec archive add-x|可以归档了吧|可以归档了，没问题|c1、c2 都验收过了，一并归档|这几个都核验完了，都归档|没有遗留问题，归档|没问题了，可以归档|自测都过了，可以归档了',
+});
+// 只说了"都、全部、两个、剩下的"，没说是代码、仓库还是变更：多半在答"要不要都推送给申请人"，照旧问一句再做
+const VAGUE = L({
+  push: '两个都推送|都推送|都推送吧|全部推送|剩下的也推送吧|其他的推送一下|这些都推送|一起推送|统一推送|依次推送|每个都推送|只推送|务必推送|及时推送|分功能推送代码|两个都推|两边都推|都推|都推一下|一起推|两个都推吧|分开推送|分别推送',
+  archive: '两个都归档|都归档|都归档吧|全部归档|剩下的也归档吧|已完成的都归档|一并归档|一起归档|及时归档|归档了吧|分开归档|分别归档',
 });
 // OA 需求里的话：推送、提交、归档、开工哪一样都不该认成
 const BIZ = ('用户提交申请后，部门经理审批|提交时校验必填项|点提交弹出确认框|草稿可以多次提交|提交成功后关闭页面|提交前先保存|每次提交生成一条日志|提交人和审批人不能是同一个|附件和表单一起提交|批量提交时失败的要列出来|提交按钮改成蓝色|让用户提交后还能撤回|增加提交理由|提交到下一节点|提交给财务|自动提交周报|保存、提交、归档三个按钮'
@@ -89,7 +97,8 @@ const call = (fn, ...a) => (typeof I[fn] === 'function' ? I[fn](...a) : '没有�
 H.section('推送、提交、归档、开工：整个分句就是这件事才算');
 for (const [action, list] of Object.entries(PERMIT_YES)) for (const s of list) H.ok(action + ' 应认：' + s, I.explicit(s, action) === true);
 for (const [action, list] of Object.entries(PERMIT_NO)) for (const s of list) H.ok(action + ' 不应认：' + s, I.explicit(s, action) === false);
-for (const [action, list] of Object.entries(STILL_NO)) for (const s of list) H.ok(action + ' 以前认不出、照旧不认：' + s, I.explicit(s, action) === false);
+for (const [action, list] of Object.entries(OPENED)) for (const s of list) H.ok(action + ' 放开以后认：' + s, I.explicit(s, action) === true);
+for (const [action, list] of Object.entries(VAGUE)) for (const s of list) H.ok(action + ' 没说是什么、问一句再做：' + s, I.explicit(s, action) === false);
 H.section('OA 需求里的话：四样都不认');
 for (const s of BIZ) { const hit = ['commit', 'push', 'archive', 'apply'].filter((a) => I.explicit(s, a)); H.ok('业务话：' + s, !hit.length, hit); }
 
@@ -218,7 +227,53 @@ for (const [no, action, want, list] of [
 ]) for (const x of list.split('|')) { const [q, a] = x.split('='); H.ok(no + ' ' + action + (want ? ' 算：' : ' 不算：') + '问"' + q + '"答"' + a + '"', call('workAnswer', q, a, action) === want); }
 
 H.section('提到了、又没认成许可：拦下时要跟模型说清楚');
-for (const [s, action, want] of [['把列表改成分页然后推送', 'push', true], ['加个校验再提交', 'commit', true], ['代码推送一下吧', 'push', true], ['推送', 'push', false], ['先别推送', 'push', false], ['改一下颜色', 'push', false]]) H.ok((want ? '提到了没认成：' : '不是这种：') + s, call('halfSaid', s, action) === want);
+for (const [s, action, want] of [['把列表改成分页然后推送', 'push', true], ['加个校验再提交', 'commit', true], ['两个都推送', 'push', true], ['审批通过，可以归档', 'archive', true], ['推送', 'push', false], ['把代码推送到远端', 'push', false], ['先别推送', 'push', false], ['改一下颜色', 'push', false]]) H.ok((want ? '提到了没认成：' : '不是这种：') + s, call('halfSaid', s, action) === want);
+
+H.section('推送、归档放开以后：前面说的是业务，后面换什么说法都不算；前面是开发时的话，照算');
+{
+  const BIZ_HEAD = '审批通过|审批通过了|审批结束了|流程办结|流程办结了|办结的公文|审批通过的单据|合同到期了|资料齐全|手续办完了|领导批示|会签完成|单据生效|有新待办|到期了|公告审完|报表生成|超期的|已完成的单子|状态变成已办结|会议结束|验收合格|财务付款完成|附件齐全的|填写完整的|申请人确认收货|经理签字|审核不通过的|待办处理完|凭证审完|考勤异常的|选择文件|点击确定|勾选多条|弹出确认框'.split('|');
+  const DEV_HEAD = '改好了|自测通过|都改完了|代码没问题|页面出来了|冲突解决了|没问题|就这样|编译过了|分页也改了|接口通了|测过了|客户催了|明天要上线|不改了|bug 修好了|日志去掉了|审完了|验收过了|流水线绿了|没有遗漏|rebase 完了'.split('|');
+  const FORMS = { push: '推送|可以推送|可以推送了|能推送了|该推送了|就可以推送了|及时推送|立即推送|马上推送|推送即可|推送就行|直接推送|再推送|再推送一次|然后推送|全部推送|都推送|也推送|一起推送|统一推送|这些都推送|其他的也推送|把这些推送了|推送这些|推送并归档|推送后归档|可以推了|推了', archive: '归档|可以归档|可以归档了|能归档了|该归档了|就可以归档了|及时归档|立即归档|马上归档|归档即可|归档就行|直接归档|再归档|然后归档|全部归档|都归档|也归档|一起归档|统一归档|这些都归档|其他的也归档|把这些归档了|归档这些|归档已完成的|归档并提交|归档后推送' };
+  const ASKED = { push: '推送吧|推送一下|推一下|推上去|推吧|记得推送', archive: '归档吧|归档一下|记得归档' };
+  for (const a of ['push', 'archive']) {
+    for (const f of FORMS[a].split('|')) {
+      const wrong = BIZ_HEAD.filter((b) => I.explicit(b + '，' + f, a)); H.ok(a + '："<业务情况>，' + f + '"，' + BIZ_HEAD.length + ' 种都不算', !wrong.length, wrong);
+      if (!/^(?:推了)$/.test(f)) { const lost = DEV_HEAD.filter((d) => !I.explicit(d + '，' + f, a)); H.ok(a + '："<开发时的话>，' + f + '"，' + DEV_HEAD.length + ' 种都算', !lost.length, lost); }
+    }
+    // 带"吧、一下"的多半在跟它说话：前面明说了审批、合同、单据这些的才不算
+    for (const f of ASKED[a].split('|')) { const wrong = '审批通过|审批通过了|流程办结|合同到期了|资料齐全|手续办完了|单据生效|有新待办|公告审完|会议结束'.split('|').filter((b) => I.explicit(b + '，' + f, a)); const lost = DEV_HEAD.filter((d) => !I.explicit(d + '，' + f, a)); H.ok(a + '："<业务情况>，' + f + '"不算，"<开发时的话>，' + f + '"算', !wrong.length && !lost.length, [wrong, lost]); }
+  }
+}
+H.section('"提交后，……"：后面接着派活的才算，说那之后的事的不算');
+for (const [action, want, list] of [
+  ['commit', true, '提交后，推送|改完提交后，推送|提交后，重启一下后端|提交后，继续做 c2|提交完，看下一个|提交后，归档'], ['push', true, '提交后，推送|推送后，归档 c1|推送完，跟我说一声'], ['archive', true, '归档后，提交'],
+  ['commit', false, '提交后，跳转到列表页|提交后，状态变成审批中|提交完，弹出提示|提交后|提交之后|提交完了|提交，提示成功|提交，部门经理审批|提交；部门审批；归档|提交，报错了'], ['push', false, '推送后，记一条日志|推送后|推送完了|推送并|推送，审批人确认后归档|推送，报错了|推送，生成一条记录'],
+  ['archive', false, '归档后，不能修改|归档之后，锁定单据|归档完了|归档后|归档，状态改成已归档|部门审批；归档；|填写；提交；审批；归档|审批通过。归档。'], ['apply', false, '开工后，记录日期|开工后|开工之后|开工，监理到场'],
+]) for (const s of list.split('|')) H.ok(action + (want ? ' 应认：' : ' 不应认：') + s, I.explicit(s, action) === want);
+H.section('说的是那样东西、贴进来的命令、上传附件：不算');
+for (const [action, want, list] of [
+  ['commit', false, '提交的代码|提交的文件|提交的版本'], ['push', false, '推送的分支|可以推送的，打勾|选择文件，上传，系统解析|选择附件，上传，提交|附件选好，传上去|点击选择文件，上传|公告审完，按计划推送|审核结果出来了，推送|ERP 同步了，推送|仓库收货，推送|分支机构签收，推送|负责人换了，推送'], ['archive', false, '归档的变更|可以归档的，标绿|审批通过，对任务进行归档'], ['apply', false, '按提案做的|开工的'],
+  ['push', false, 'git push\nEnumerating objects: 5, done.|git push origin main\nEverything up-to-date|我跑了\ngit push\n没反应|git push origin main\n报错了，帮我看看|git push，报错了|git push 报错了'], ['archive', false, 'openspec archive add-x --yes\n报错了，看一下'],
+  ['push', true, 'git add .\ngit commit -m "fix: 改一处"\ngit push|都改完了，传上去|代码上传到仓库|按计划推送|都改完了，按计划推送'], ['archive', true, '需求都做完了，对任务进行归档'],
+]) for (const s of list.split('|')) H.ok(action + (want ? ' 应认：' : ' 不应认：') + s.replace(/\n/g, ' '), I.explicit(s, action) === want);
+H.section('放开以后的复审 R1—R8');
+for (const [no, action, want, list] of [
+  ['R1', 'archive', false, 'MES 归档|PDF 归档|PDF归档|OFD 归档|Excel 归档|OFD 归档吧|Excel 归档吧'], ['R1', 'archive', true, 'add-export 归档|c1 归档|c1 归档吧'],
+  ['R1', 'push', false, 'SAP 推送|U8 推送|WebSocket 推送|Webhook 推送|RocketMQ 推送|uniPush 推送|WebSocket 推送吧|推送到 SAP|推送到 WMS|推送到 U8'], ['R1', 'push', true, '推送到 dev|推送到 origin HEAD|OK，推送'],
+  ['R3', 'push', false, '推上去以后再说|推上去以后再看|推到 main 以后再说|推到 dev 以后再弄'], ['R3', 'push', true, '先推上去再说'],
+  ['R4', 'push', false, '推到哪个分支|推送到哪个分支|推送到什么分支'], ['R5', 'push', false, '推到总部分支|推到财务分支|推到对应分支|推送到各分支|推送到下属分支'], ['R5', 'push', true, '推送到测试分支|推到开发分支|推到主分支|推到当前分支'],
+  ['R6', 'push', false, '推上去，报错了|推上去，失败了|推到 main，提示没权限|推送到远端，报错了'], ['R6', 'push', true, '推上去，那个报错先不管'],
+  ['R7', 'push', true, '那就推送|那就推送吧|那推送吧|这就推送|那就推'], ['R7', 'archive', true, '那就归档|那就归档吧|这就归档'], ['R7', 'push', false, '那就都推送吧|那两个都推送|那些也推送'],
+  ['R8', 'archive', true, '我验过了，归档|我试过了，归档|先归档 c1 再开 c2|归档 c1 再开 c2|对 add-export 进行归档|全部变更归档'], ['R8', 'push', true, '推完跟我说一下|这几笔推一下|同事等着拉代码，赶紧推上去'],
+  ['业务', 'push', false, '纪要整理好了，推送|值班表排好了，推送|培训做完了，推送'], ['业务', 'archive', false, '归档，生成档号|归档，列表里不再显示|督办件处理完了，归档'],
+]) for (const s of list.split('|')) H.ok(no + ' ' + action + (want ? ' 应认：' : ' 不应认：') + s, I.explicit(s, action) === want);
+H.section('提交、开工：一句短话，前面说的不是业务就算');
+for (const [action, want, list] of [
+  ['commit', true, '今天先到这，提交|先存一版，提交|留个底，提交|怕丢，先提交|准备合并，先提交|我要切分支，先提交|颜色对了，提交|后端一笔、前端一笔，提交|提交完把服务重启一下|就这么着，提交|先把手头的提交了|小改动，直接提交|这一处改完了，提交|文档我改了几处，可以提交了|两边都提交|openspec 校验通过，提交'],
+  ['commit', false, '表单填完，可以提交|表单填完，提交|必填项都填了，可以提交|校验通过，可以提交|草稿存好，提交|金额核对无误，提交|所有人签完，提交|未处理的，提交|新增、修改、删除，提交|填写意见，可以提交了'],
+  ['apply', true, '就用方案二，开始实施|用推荐的，开始实施|按你说的，开工|选第一种，开工|日期用创建时间，开工|范围就这些，开工|先做 c1，开工|c1 开工|add-x 开始实施|文档我改了几处，可以开工了|需求看过了，可以开工了|没有异议，开工'],
+  ['apply', false, '许可证下来了，可以开工了|合同签了，可以开始实施|图纸定了，马上开工|材料齐了，立即开工|人员到位，开工|资料审完，可以开工'],
+]) for (const s of list.split('|')) H.ok(action + (want ? ' 应认：' : ' 不应认：') + s, I.explicit(s, action) === want);
 
 H.section('贴进来几千行的表格、日志：里面的词不算，结尾派的活照算');
 {

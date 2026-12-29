@@ -290,13 +290,13 @@ H.section('#464：壳子里子项目名下的验证证据，从壳子根看也�
   H.ok('子项目的代码改了：那条证据不再算', E.commands(shell).length === 0 && E.commands(api).length === 0);
 }
 
-H.section('#462：提交的祈使句（只放宽提交，推送照旧）');
+H.section('#462：提交的祈使句（推送、归档 2026-12-29 也放开了，认哪些见 test-intent-corpus.js）');
 {
   const h = H.makeHome('f1113-commit', FROM, { commitMode: 'off' });
   const I = require(path.join(h.kit, 'lib', 'intent.js'));
   for (const s of ['分功能提交代码', '把代码提交了', '按功能分开提交', '分批提交一下代码', '代码提交一下吧', '把这些改动都提交掉', '改好了，分模块提交']) H.ok('"' + s + '"：算说了提交', I.explicit(s, 'commit') === true);
   for (const s of ['分支提交', '分析提交记录', '分页提交表单', '依赖提交', '代码提交了', '把代码提交了吗', '代码提交了没', '提交前我再看看', '先别提交代码']) H.ok('"' + s + '"：不算', I.explicit(s, 'commit') === false);
-  for (const s of ['分功能推送代码', '代码推送一下吧', '把代码归档了']) H.ok('"' + s + '"：推送、归档没跟着放宽', I.explicit(s, 'push') === false && I.explicit(s, 'archive') === false);
+  for (const s of ['分功能推送代码', '把代码归档了']) H.ok('"' + s + '"：分几笔推、归档代码说不通，照旧问一句', I.explicit(s, 'push') === false && I.explicit(s, 'archive') === false);
   // 提交方式是"关"，用户说"分功能提交代码"：git commit 放行
   const proj = H.makeRepo(path.join(h.work, 'p'), { 'pom.xml': '<project/>\n', 'src/A.java': 'class A {}\n' });
   H.write(path.join(proj, 'src', 'A.java'), 'class A { int x; }\n');
