@@ -9,16 +9,17 @@
 | 动作 | 写法 | 说明 |
 |---|---|---|
 | 打开页面 | `{"goto": "/login.html"}` | 相对路径或完整 URL；本地的 HTML 原型写 `file:///D:/…/x.html`（这种场景不用带 `--base`）；会退出 iframe 作用域 |
-| 进入 iframe | `{"frame": "#main"}` | 之后的选择器都在这个 iframe 里找；`{"frame": ""}` 回到主页面 |
+| 进入 iframe | `{"frame": "#main"}` | 之后的选择器都在这个 iframe 里找；`{"frame": ""}` 回到主页面。iframe 套 iframe 的写一串，从外往里：`{"frame": ["#main", "#detail"]}` |
+| 换标签页 | `{"tab": 2}` | 点了以后新开了标签页的，后面的步骤在第 2 个里做；`{"tab": 1}` 回到原来的。会等它开出来 |
 | 填写输入框 | `{"fill": "#username", "value": "admin"}` | 选择器 + 值 |
-| 点击 | `{"click": "text=登录"}` | 选择器见下。控件被别的元素盖住、点不到的，加 `"force": true`（`dblclick`、`check`、`hover` 也能加） |
+| 点击 | `{"click": "text=登录"}` | 选择器见下。控件被别的元素盖住、点不到的，加 `"force": true`（`dblclick`、`check`、`hover` 也能加）。组件库画的开关、勾选框，真正的 input 是藏起来的，加 `"up": 1` 点它外面第 1 层 |
 | 上传文件 | `{"upload": "input[type=file]", "files": ["data/a.xlsx"]}` | 直接把文件交给文件输入框，藏起来的输入框也行，不用点开系统的文件选择框。路径相对场景文件所在的目录 |
 | 应答文件选择框 | `{"onFileChooser": ["data/a.xlsx"]}` | 页面是点了按钮才弹文件选择框的：放在那一步点击**之前**，弹出来时自动选上这几个文件 |
 | 悬停 | `{"hover": ".card"}` | |
 | 勾选 / 取消 | `{"check": "#region3"}` / `{"uncheck": "#enabled"}` | 单选框、复选框 |
 | 按键 | `{"press": "Enter"}` | 可加 `"selector"` 指定焦点元素 |
 | 下拉选择 | `{"select": "#type", "value": "代理商"}` | 按 value 或显示文字 |
-| 处理弹出的确认框 | `{"onDialog": "accept"}` | 放在会触发 confirm/alert 的点击**之前**；`dismiss` = 取消。对话框文字会存到 `as`（默认 dialog） |
+| 处理弹出的确认框 | `{"onDialog": "accept"}` | 放在会触发 confirm/alert 的点击**之前**；`dismiss` = 取消；要输入内容的（prompt）加 `"text": "张三"`。一步会弹两个的，按先后写两条。对话框文字会存到 `as`（默认 dialog） |
 | 等元素出现 | `{"wait": "#userTable tbody tr"}` | 等到可见 |
 | 等元素消失 | `{"waitHidden": "#loading"}` | |
 | 等固定时间 | `{"wait": 500}` | 毫秒，最多等 60 秒 |
@@ -93,6 +94,8 @@
 | `{"testid": "save-btn"}` | 按 data-testid |
 | `{"title": "…"}` / `{"alt": "…"}` | 按 title / 图片 alt |
 | `{"css": ".el-dialog .el-select"}` | 显式 CSS |
+
+一样的按钮每行一个的，用 `within` 先定位那一行：`{"click": {"within": {"role": "row", "name": "张三"}, "role": "button", "name": "删除"}}`。
 
 加 `"exact": true` 要求完全匹配。所有接选择器的步骤（fill / click / wait / read / readCount / expectCount / mask 等）都同时接受字符串和对象。
 

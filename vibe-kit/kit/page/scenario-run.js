@@ -18,7 +18,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { launchBrowser, newPage, trim } = require('./browser');
+const { launchBrowser, newPage, attachCollectors, trim, isConfigUrl, CONFIG_MSG, isKitFile, KIT_MSG } = require('./browser');
 const { collectLayout, layoutToText } = require('./layout-tree');
 const { diffPng, attribute, toText: pixelText, paintRects } = require('./pixel-diff');
 
@@ -71,29 +71,13 @@ const urlSteps = scenario.steps.filter((st) => st && typeof st === 'object').map
 const relUrl = urlSteps.find((u) => !isAbsUrl(u));
 if (!BASE && relUrl !== undefined) { console.error('场景里的 goto / request 是相对地址（' + JSON.stringify(relUrl) + '），但没给站点地址：命令里加上 --base http://127.0.0.1:<端口>（前端服务或后端接口的地址）。本地的 HTML 文件写成 file:/// 开头的完整地址就不用 --base'); process.exit(2); }
 
-// 配置页不是被测的项目：场景不许打开、调用它（那里能改套件的开关）
-function configPorts() {
-  const out = [15731];
-  try { out.push(Number(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'state', 'config-page.json'), 'utf8')).port)); } catch (e) { /* 配置页没起 */ }
-  return out;
-}
-function isConfigUrl(u) {
-  try {
-    const x = new URL(u);
-    if (!/^https?:$/.test(x.protocol)) return false;
-    const h = x.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-    const loop = h === 'localhost' || h === '::1' || h === '0.0.0.0' || /^127\./.test(h);
-    return loop && configPorts().includes(Number(x.port || (x.protocol === 'https:' ? 443 : 80)));
-  } catch (e) { return false; }
-}
-const CONFIG_MSG = '是套件配置页的地址，不是被测的项目。场景只能打开、调用你自己起的服务';
 const hitConfig = (BASE && isConfigUrl(BASE)) ? BASE : urlSteps.map((u) => (isAbsUrl(u) ? u : BASE + (u.startsWith('/') ? '' : '/') + u)).find(isConfigUrl);
 if (hitConfig) { console.error(hitConfig + ' ' + CONFIG_MSG + '。'); process.exit(2); }
 // 只调接口、不看页面的场景：不开浏览器
 const API_STEPS = ['request', 'expectStatus', 'expectJson', 'readJson', 'wait', 'note'];
 const apiOnly = scenario.steps.every((st) => st && typeof st === 'object' && Object.keys(st).filter((k) => !['as', 'note', 'json', 'form', 'headers', 'params', 'method', 'equals', 'contains', 'exists', 'gte', 'lte', 'timeout'].includes(k)).every((k) => API_STEPS.includes(k)) && (st.wait === undefined || typeof st.wait === 'number'));
 // 一步里的动作：expect 开头的是断言，可以跟在别的动作后面；别的一步只做一个（waitResponse 可以带一个触发请求的动作）
-const ACTIONS = ['request', 'waitResponse', 'expectStatus', 'expectJson', 'readJson', 'goto', 'frame', 'fill', 'type', 'click', 'dblclick', 'hover', 'check', 'uncheck', 'press', 'select', 'upload', 'onFileChooser', 'onDialog', 'wait', 'waitHidden', 'waitText', 'waitUrl', 'waitIdle', 'expectText', 'expectCount', 'expectVisible', 'expectUrl', 'expectNoConsoleErrors', 'read', 'readValue', 'readCount', 'readAttr', 'screenshot', 'layout', 'diff'];
+const ACTIONS = ['request', 'waitResponse', 'expectStatus', 'expectJson', 'readJson', 'goto', 'frame', 'tab', 'fill', 'type', 'click', 'dblclick', 'hover', 'check', 'uncheck', 'press', 'select', 'upload', 'onFileChooser', 'onDialog', 'wait', 'waitHidden', 'waitText', 'waitUrl', 'waitIdle', 'expectText', 'expectCount', 'expectVisible', 'expectUrl', 'expectNoConsoleErrors', 'read', 'readValue', 'readCount', 'readAttr', 'screenshot', 'layout', 'diff'];
 const WITH_WAIT = ['click', 'dblclick', 'press', 'goto', 'fill', 'type', 'select', 'check'];
 /** 把一步拆开：main 是要做的动作（去掉了断言），checks 是跟在后面的断言（一条一个对象），extra 是多写的、不会做的动作 */
 function splitStep(st) {
@@ -235,6 +219,8 @@ function capTimeout(v) {
 /** 选择器 → Locator。字符串走 Playwright 原生选择器；对象走语义定位（不依赖 id/类名，适合组件化、函数式渲染的页面） */
 function resolveLocator(scope, sel) {
   if (sel && typeof sel === 'object') {
+    // 先定位外面那一块，再在里面找：表格里某一行的按钮 {"within": {"role": "row", "name": "张三"}, "role": "button", "name": "删除"}
+    if (sel.within !== undefined) { const inner = Object.assign({}, sel); delete inner.within; return resolveLocator(resolveLocator(scope, sel.within).first(), inner); }
     const exact = !!sel.exact;
     if (sel.label !== undefined) return scope.getByLabel(String(sel.label), { exact });
     if (sel.role !== undefined) return sel.name !== undefined ? scope.getByRole(String(sel.role), { name: String(sel.name), exact }) : scope.getByRole(String(sel.role));
@@ -253,13 +239,15 @@ function isIgnored(msg) { return consoleIgnore.some((f) => f(String(msg))); }
 function filesOf(list) {
   const arr = (Array.isArray(list) ? list : [list]).filter((x) => x !== undefined && x !== null && x !== '').map((x) => path.resolve(path.dirname(scenarioPath), String(subst(String(x)))));
   if (!arr.length) throw new Error('没写要上传哪个文件：加上 "files": ["相对场景文件的路径"]');
-  for (const f of arr) if (!fs.existsSync(f)) throw new Error('要上传的文件不存在：' + f + '（路径相对场景文件所在的目录）');
+  for (const f of arr) { if (!fs.existsSync(f)) throw new Error('要上传的文件不存在：' + f + '（路径相对场景文件所在的目录）'); if (isKitFile(f)) throw new Error(f + ' ' + KIT_MSG); }
   return arr;
 }
 
 async function runStep(ctx, st) {
   const { page, col } = ctx;
-  const scope = () => (ctx.frameSel ? page.frameLocator(ctx.frameSel) : page);
+  // frame 写一串的是 iframe 套 iframe，从外往里
+  const inside = (list) => list.reduce((s, x) => s.frameLocator(x), page);
+  const scope = () => (ctx.frameSel ? inside(ctx.frameSel) : page);
   const all = (sel) => resolveLocator(scope(), sel);
   const loc = (sel) => all(sel).first();
 
@@ -285,7 +273,7 @@ async function runStep(ctx, st) {
     waiting.catch(() => {});
     // 同一步里写的动作：先开始等，再做它，免得请求在开始等之前就回来了
     const act = ['click', 'dblclick', 'press', 'goto', 'fill', 'type', 'select', 'check'].find((k) => st[k] !== undefined);
-    if (act) { const sub = { [act]: st[act] }; if (st.value !== undefined) sub.value = st.value; if (st.selector !== undefined) sub.selector = st.selector; await runStep(ctx, sub); }
+    if (act) { const sub = { [act]: st[act] }; if (st.value !== undefined) sub.value = st.value; if (st.force) sub.force = st.force; if (st.up) sub.up = st.up; if (st.selector !== undefined) sub.selector = st.selector; await runStep(ctx, sub); }
     const res = await waiting;
     ctx.resp = await snapResponse(res, res.request().method());
     if (st.as) result.values[st.as] = ctx.resp.status;
@@ -324,14 +312,25 @@ async function runStep(ctx, st) {
 
   if (st.goto !== undefined) {
     const full = resolveUrl(String(subst(String(st.goto))));
-    if (isConfigUrl(full)) throw new Error(full + ' ' + CONFIG_MSG);
+    if (isConfigUrl(full)) throw new Error(full + ' ' + CONFIG_MSG); if (/^file:/i.test(full) && isKitFile(full)) throw new Error(full + ' ' + KIT_MSG);
     ctx.frameSel = null; await page.goto(full); return '打开 ' + page.url();
   }
-  if (st.frame !== undefined) { ctx.frameSel = st.frame ? String(st.frame) : null; return ctx.frameSel ? '后续步骤在 iframe ' + ctx.frameSel + ' 内' : '回到主页面'; }
+  if (st.frame !== undefined) { const list = (Array.isArray(st.frame) ? st.frame : [st.frame]).filter(Boolean).map(String); ctx.frameSel = list.length ? list : null; return ctx.frameSel ? '后续步骤在 iframe ' + list.join(' 里的 ') + ' 内' : '回到主页面'; }
+  // 换标签页：点了以后新开的那个可能还没出来，等它一会儿
+  if (st.tab !== undefined) {
+    const n = Math.max(1, Number(st.tab) || 1); const t0 = Date.now(); const pages = () => page.context().pages();
+    // 前一个窗口正要自己关的，第几个会变：同一个待住半秒才算
+    let p = null; for (let same = 0; Date.now() - t0 < 8000 && same < 5; await new Promise((r) => setTimeout(r, 100))) { const q = pages()[n - 1] || null; same = q && q === p ? same + 1 : 0; p = q; }
+    if (!p || p.isClosed()) throw new Error('只有 ' + pages().length + ' 个标签页，没有第 ' + n + ' 个');
+    if (!ctx.watched.has(p)) { ctx.watched.add(p); attachCollectors(p, ctx.col); } // 换过去看的才收它的报错
+    ctx.page = p; ctx.frameSel = null; await ctx.page.waitForLoadState('domcontentloaded'); return '换到第 ' + n + ' 个标签页 ' + ctx.page.url();
+  }
   if (st.fill !== undefined) { await loc(st.fill).fill(String(st.value == null ? '' : subst(st.value))); return; }
   if (st.type !== undefined) { await loc(st.type).pressSequentially(String(st.value == null ? '' : subst(st.value))); return; }
   // force：控件被别的元素盖住（自己画的上传按钮盖在 input 上这类）、点不到时用，不等它"能点"直接点
   const how = st.force ? { force: true } : undefined;
+  // up：真正的控件是藏起来的（组件库画的开关、勾选框），点它外面第几层
+  if (st.click !== undefined && Number(st.up) > 0) { await loc(st.click).locator('xpath=ancestor::*[' + Math.min(5, Number(st.up)) + ']').click(how); return '点了它外面第 ' + st.up + ' 层'; }
   if (st.click !== undefined) { await loc(st.click).click(how); return st.force ? '强制点击（没查它是不是被盖住）' : undefined; }
   if (st.dblclick !== undefined) { await loc(st.dblclick).dblclick(how); return; }
   if (st.hover !== undefined) { await loc(st.hover).hover(how); return; }
@@ -353,7 +352,8 @@ async function runStep(ctx, st) {
   if (st.select !== undefined) { await loc(st.select).selectOption(String(st.value)); return; }
   if (st.onDialog !== undefined) {
     const accept = String(st.onDialog) !== 'dismiss';
-    page.once('dialog', (d) => { result.values[st.as || 'dialog'] = d.message(); if (accept) d.accept(st.text); else d.dismiss(); });
+    // 按写的先后一个个用：连着写两个的，第一个框用第一个
+    ctx.dialogs.push((d) => { result.values[st.as || 'dialog'] = d.message(); return accept ? d.accept(st.text === undefined ? undefined : String(subst(st.text))) : d.dismiss(); });
     return '下一个对话框将' + (accept ? '接受' : '取消');
   }
   if (st.wait !== undefined) {
@@ -367,7 +367,7 @@ async function runStep(ctx, st) {
     await loc(st.wait).waitFor({ state: 'visible' }); return;
   }
   if (st.waitHidden !== undefined) { await loc(st.waitHidden).waitFor({ state: 'hidden' }); return; }
-  if (st.waitText !== undefined) { await scope().getByText(String(st.waitText)).first().waitFor({ state: 'visible' }); return; }
+  if (st.waitText !== undefined) { await scope().getByText(String(st.waitText)).filter({ visible: true }).first().waitFor({ state: 'visible' }); return; }
   if (st.waitUrl !== undefined) { await page.waitForURL(st.waitUrl); return page.url(); }
   if (st.waitIdle !== undefined) { await page.waitForLoadState('networkidle'); return '网络空闲'; }
   if (st.expectText !== undefined) {
@@ -423,9 +423,10 @@ async function runStep(ctx, st) {
     let tree;
     const opts = { root: st.root, maxNodes: st.maxNodes || 200 };
     if (ctx.frameSel) {
-      const handle = await page.locator(ctx.frameSel).first().elementHandle();
+      const outer = ctx.frameSel.slice(0, -1); const last = ctx.frameSel[ctx.frameSel.length - 1];
+      const handle = await inside(outer).locator(last).first().elementHandle();
       const frame = handle && await handle.contentFrame();
-      if (!frame) throw new Error('取不到 iframe：' + ctx.frameSel);
+      if (!frame) throw new Error('取不到 iframe：' + ctx.frameSel.join(' '));
       tree = await frame.evaluate(collectLayout, opts);
     } else {
       tree = await page.evaluate(collectLayout, opts);
@@ -467,7 +468,7 @@ async function runStep(ctx, st) {
 (async () => {
   let browser;
   // resp：最近一次 request / waitResponse 的响应；api：发请求用的，和页面共用登录状态（同一个浏览器上下文的 cookie）
-  const ctx = { page: null, col: { consoleErrors: [], pageErrors: [], failedRequests: [] }, frameSel: null, api: null, resp: null };
+  const ctx = { page: null, col: { consoleErrors: [], pageErrors: [], failedRequests: [] }, frameSel: null, api: null, resp: null, dialogs: [], watched: new Set() };
   // 到了总时限还没跑完：正在做的那一步记成失败，后面的记成跳过，把已有的结果写出来退出。浏览器进程由 Playwright 在退出时收掉
   let running = null;
   setTimeout(() => {
@@ -500,6 +501,9 @@ async function runStep(ctx, st) {
       });
     }
     ctx.page = np.page; ctx.col = np.collectors; ctx.api = np.page.context().request;
+    // 没写 onDialog 的弹框照浏览器自动化的老样子处理：离开页面的放行，别的取消掉
+    const onDialog = (d) => { const f = d.type() === 'beforeunload' ? (x) => x.accept() : ctx.dialogs.shift(); Promise.resolve(f ? f(d) : d.dismiss()).catch(() => {}); };
+    np.page.on('dialog', onDialog); ctx.watched.add(np.page); np.page.context().on('page', (p) => p.on('dialog', onDialog));
   }
   for (let i = 0; i < scenario.steps.length; i++) {
     const st = scenario.steps[i];
