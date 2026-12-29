@@ -749,6 +749,7 @@ function selfTestWords(words) {
       if (/^-/.test(a)) continue;
       if (/[\\/]skills[\\/](?:vk-db-crud|vk-redis)[\\/]/i.test(a)) return false;
       if (base(a) === 'devserver.js') return String(args[i + 1] || '').toLowerCase() === 'start';
+      if (/page[\\/]live\.js$/i.test(a)) return !/^(?:close|save|--help)$/.test(String(args[i + 1] || ''));
       return testScript(a);
     }
     return false;

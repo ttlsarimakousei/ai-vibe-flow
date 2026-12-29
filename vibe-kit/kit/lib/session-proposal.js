@@ -528,7 +528,7 @@ const HUMAN_CLAUSE = /^\s*(人工|用户|你|我)/;
 const SCENE_WORD = /(?:vk-|ttls-)?see-page|scenario-run|场景/i;
 
 // 只说了"场景"、没说哪一个：这些都算真去验了——场景执行器、.vibe 里的脚本、探针、直接调接口
-const SCENE_LIKE = /scenario-run|\.vibe[\\/]\S*\.(?:bat|cmd|sh|ps1|js|mjs|cjs|py)\b|playwright|(?:^|[\s;&|(])curl(?:\.exe)?\s/i;
+const SCENE_LIKE = /scenario-run|page[\\/]live\.js|\.vibe[\\/]\S*\.(?:bat|cmd|sh|ps1|js|mjs|cjs|py)\b|playwright|(?:^|[\s;&|(])curl(?:\.exe)?\s/i;
 
 /**
  * 这条验法要看到什么才算跑过：返回 { need: 给模型看的一句（要看到什么）, skipped: 验法里明说不做的那几句, test(跑过的命令) }。

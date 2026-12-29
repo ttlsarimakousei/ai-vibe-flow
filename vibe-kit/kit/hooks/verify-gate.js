@@ -928,9 +928,9 @@ async function handle(j) {
     const lp = pageEdits.length ? calls.indexOf(pageEdits[pageEdits.length - 1]) : -1;
     const probePassed = calls.slice(lp + 1).some((c) => {
       const text = String((results.get(c.id) || {}).text || '');
-      return /^(Bash|PowerShell)$/.test(c.name) && /probe-run\.js/.test(String(c.input.command || '')) && !failed(c) && !bgState(c) && /PAGE_PROBE\s+\{"ok":true[,}]/.test(text) && !/Exit code:?\s*[1-9]|running in (?:the )?background|still running|后台运行/i.test(text);
+      return /^(Bash|PowerShell)$/.test(c.name) && /probe-run\.js|page[\\/]live\.js/.test(String(c.input.command || '')) && !failed(c) && !bgState(c) && /PAGE_(?:PROBE|LIVE)\s+\{"ok":true[,}]/.test(text) && !/Exit code:?\s*[1-9]|running in (?:the )?background|still running|后台运行/i.test(text);
     });
-    if (lp >= 0 && !ranAfter(lp, /scenario-run/) && !probePassed && !SAID_NO_PAGE.test(lastSaid)) todo.push('这一轮改了页面文件（' + names(pageEdits) + '），还没在浏览器里看过。按 /vk-see-page 跑受影响的页面；场景做不了的，用 page/probe-run.js 执行 .vibe/tmp/<事由>/ 下的探针，断言通过并返回实际读到的值。失败、超时或只启动不算通过。这次改动确实不影响页面显示，就说明原因。');
+    if (lp >= 0 && !ranAfter(lp, /scenario-run/) && !probePassed && !SAID_NO_PAGE.test(lastSaid)) todo.push('这一轮改了页面文件（' + names(pageEdits) + '），还没在浏览器里看过。按 /vk-see-page 跑受影响的页面；场景做不了的，用 page/probe-run.js 执行 .vibe/tmp/<事由>/ 下的探针，断言通过并返回实际读到的值' + (cfg.liveBrowser ? '；用户开了"开着浏览器一步步操作"，也可以用 page/live.js 在窗口里做，expect 查过' : '') + '。失败、超时或只启动不算通过。这次改动确实不影响页面显示，就说明原因。');
     // 它说要攒着打勾：不行，做完一项勾一项（提交按提交方式来）
     if (saidTickLater(lastSaid) && !proposalBusy() && !reviewOpenFor(sid, entries, changes)) todo.push('打勾不攒：每项任务做完就把那一项打成 [x]，不等提交、不等这一组做完一起勾（提交才按档位攒）。现在把已经做完的任务都勾上，再收工。');
   } else if (sameTurn && codeNeedingCheck.length > (gate.codeEditsAtBlock || 0)) {

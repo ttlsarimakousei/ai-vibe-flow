@@ -113,6 +113,8 @@ function actual(j) {
   if (/^\s*"?(?:[^"\s]*[\\/])?(?:java|javac|node|npm|npx|pnpm|yarn|mvnw?|gradlew?|python3?|py|go|dotnet|tsc|ant|make)(?:\.exe|\.cmd|\.bat)?"?\s+(?:-v|-V|-version|--version|version)\s*$/i.test(command)) return null;
   if (/\bcurl(?:\.exe)?\b/i.test(command) && !require('./session').VERIFY_CMD.test(command.replace(/\bcurl(?:\.exe)?\b[^\n;&|]*/gi, ''))) return null;
   if (/probe-run\.js/.test(command) && !/PAGE_PROBE\s+\{"ok":true[,}]/.test(String(response.stdout || ''))) return null;
+  // 一步步操作页面的：查过东西（expect）、都过了才算验证
+  if (/page[\\/]live\.js/.test(command) && !/PAGE_LIVE\s+\{"ok":true[,}]/.test(String(response.stdout || ''))) return null;
   if (onlyTemp(command, root, name === 'PowerShell')) return null;
   return { root: W.rootOf(root), command, kind: kindOf(command) };
 }
@@ -163,7 +165,7 @@ function onlyTemp(command, root, ps) {
 }
 /** 证据分类：page 页面、接口场景；test 跑测试；compile 编译、类型、静态检查；other 别的（node 跑个脚本这类） */
 function kindOf(command) {
-  if (/scenario-run|probe-run|playwright|截图|浏览器/.test(command)) return 'page';
+  if (/scenario-run|probe-run|page[\\/]live\.js|playwright|截图|浏览器/.test(command)) return 'page';
   const skip = /-DskipTests|-Dmaven\.test\.skip=true|\s-x\s+test\b/i.test(command);
   if (/(?<![\w-])test-compile(?![\w-])|\s--check\b|py_compile/i.test(command)) return 'compile';
   if (!skip && /\b(?:mvnw?|gradlew?)(?:\.cmd|\.bat)?\b[^\n;&|]*(?<![\w-])(?:package|install|build|deploy|verify|check|test)(?![\w-])/i.test(command)) return 'test';

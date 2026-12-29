@@ -13,6 +13,10 @@ const NOT_ENTERED = '改动较大的先用提问框问："要用 /opsx:explore �
 let report = null;
 try { report = require('../lib/report.js'); } catch (e) { /* 老版本没有 */ }
 
+/** 配置页打开了"开着浏览器一步步操作"的，告诉模型页面自测换成那一种；用户自己敲 /vk-see-page 的由 task-anchor 送 */
+function liveNote(cfg) {
+  return cfg && cfg.liveBrowser === true ? '[vibe-kit 看页面] 用户在配置页打开了"开着浏览器一步步操作"：页面的自测用 page/live.js 在看得见的窗口里做给他看，用法先读技能目录里的 live.md。走通了 save 存成场景，重跑、回归用场景重放。只验接口、和原型或设计图比对的，照旧写场景文件。' : '';
+}
 /** 还没到 apply：提案那一段要用户看过、说了开工才开始做任务 */
 function applyGate(j) {
   // 用户说了开工、却没认下来（#214：有几个变更、没点名）：说出原因，不再只说"用户还没说开工"
@@ -40,6 +44,8 @@ function handle(j) {
       if (old) return blockOut('PreToolUse', '[vibe-kit] 技能改名了：' + first + ' 现在叫 vk-' + old[1].toLowerCase() + '，照新名字调。脚本的路径也跟着改（~/.claude/skills/vk-' + old[1].toLowerCase() + '/…）。');
       // 技能 2026-11-04 起也是 vk- 开头（vk-see-page、vk-db-crud……）：它们是给模型用的，不算命令
       if (/^vk-[\w-]+$/i.test(first) && !VK_SKILLS.test(first)) return blockOut('PreToolUse', '[vibe-kit] /' + first + ' 是给用户敲的：敲了就算用户点头，你自己调不算。要开工、提交、推送、归档，先问用户，用户说了再做。');
+      // 页面自测用哪种方式由配置页的开关定（第 95 条，用户 2026-12-29 定的：默认关，照场景文件跑）。技能里写着"没说就是没开"
+      if (/^vk-see-page$/i.test(first)) { const say = liveNote(readConfigFor(j)); if (say) return { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: say } }; }
       if (FLOW_SKILL.test(name)) {
         const st = flowState(j);
         const cfg = readConfigFor(j);
@@ -78,5 +84,5 @@ function handle(j) {
   return null;
 }
 
-module.exports = { handle, NOT_ENTERED };
+module.exports = { handle, NOT_ENTERED, liveNote };
 if (require.main === module) cli(handle);

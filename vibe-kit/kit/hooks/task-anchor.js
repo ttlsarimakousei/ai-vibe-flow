@@ -566,6 +566,8 @@ async function handle(j) {
   const lines = [...anchored];
   if (autoSaid === 'off' || stopped) lines.unshift(AUTO_OFF_TEXT);
   if (askNow) lines.push(askNow);
+  // 用户自己敲 /vk-see-page：不经过技能那道钩子，在这里说用哪种方式
+  if (/^\s*\/vk-see-page\b/i.test(String(j.prompt || ''))) { const say = require('./guard-ask').liveNote(cfg); if (say) lines.push(say); }
   if (!note) { try { const conflicts = require('../lib/work-sessions').touch(j); if (conflicts.length) lines.push('同一变更还有活跃实施会话：' + conflicts.join('、') + '。先核对各自负责的文件，避免覆盖；检索照常。共享工作区未被隔离。'); } catch (e) { /* 冲突记录失败不阻断工作 */ } }
   // 放松保护的开关被绕开配置页改了：没按它来，告诉它；每个会话记一次问题反馈
   if (cfg._tampered) {

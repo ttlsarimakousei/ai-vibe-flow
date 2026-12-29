@@ -647,8 +647,17 @@
       <ul class="g-list">
         <li><b>审查</b>：四份需求文档写完审一次整套（这一步不分人工、自动，都不问你），一个 change 的任务全部做完审一次，都由脚本调 claude -p 自动审查、核验、修改和复验，没有 P1、P2 才做下一步，不设次数上限。审出问题没处理就收工的，收工检查催它处理（不是再审一遍），同一个状态最多催 3 次，然后写进全自动报告。</li>
         <li><b>自测</b>：每个 change 做完只审查，不自测。全部 change 做完全面自测：所有验收用例和整体用例，改过代码退回重跑，验不了的写明没验证和原因；过了自动关，停下等你核验；你核验时报了问题，直接自动改、审、自测。全面自测催 3 次没登记、代码审查催 3 次没收尾的，自动也自己关，并把卡在哪告诉你。不归哪个大任务的 change 也一样，用它自己的验收用例。</li>
-        <li><b>看页面</b>：改了 .vue、.html、.css 这类文件却没跑过页面场景，全面自测时用 /vk-see-page 看一遍：自己起服务，用无头浏览器，不开窗口。</li>
+        <li><b>看页面</b>：改了 .vue、.html、.css 这类文件却没跑过页面场景，全面自测时用 /vk-see-page 看一遍：自己起服务，照场景文件跑，用无头浏览器，不开窗口。想看着它操作，打开下面的开关。</li>
       </ul>
+      <div class="opt">
+        <div><div class="t">开着浏览器一步步操作</div><div class="d">关着（默认）：页面自测照场景文件跑，用无头浏览器，不开窗口。开了：开一个看得见的 Edge 窗口，一步步点给你看。</div>
+          <details class="more"><summary>细节</summary><ul>
+            <li>开了以后，要点的地方框出来，底下写着在做什么。窗口和你平时用的 Edge 分开，不带你的登录；你可以随时在窗口里自己点，关掉窗口它就停下来问你，半小时没人动自己关。</li>
+            <li>一闪而过的提示、发出的请求、报错，当场用文字交给它，不靠截图。走通的存成场景文件，以后回归照旧用无头浏览器重放，不用再一步步点。</li>
+            <li>比跑场景文件慢，多花些 token。只验接口、和原型比对的，开了也照场景文件跑。</li>
+          </ul></details></div>
+        <div class="ctl"><label class="switch"><input type="checkbox" id="k_liveBrowser"><i></i></label></div>
+      </div>
       <p class="hint">需求阶段准备验收用例，设计阶段补输入、环境、步骤和预期。文档写多长都行，复杂的关系画图。只要求写需求时不会自行开工。自动关着的时候（你说了停、不走 OpenSpec 的改动），代码的审查、自测和复验都先用提问框问你；放弃就继续，不记待办。</p>
     </div>
 
@@ -982,7 +991,7 @@
     return n;
   }, set: (v) => { $('k_' + key).value = v === undefined || v === null ? '' : v; } }; };
   
-  fBool('commitCheck', '提交检查'); fBool('ownNode', '用套件自带的 Node');
+  fBool('commitCheck', '提交检查'); fBool('ownNode', '用套件自带的 Node'); fBool('liveBrowser', '开着浏览器一步步操作');
   fNum('tmpKeepDays', '临时目录留几天', 0, 90);
   fNum('contextPercent', '到百分之多少', 30, 95); fNum('contextLimitTokens', '上下文上限', 50000, 10000000, true);
   fSel('usageReport', '使用情况上报', ['on', 'off']); fSel('perfReport', '耗时异常上报', ['on', 'local', 'off']);
