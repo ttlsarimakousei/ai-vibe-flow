@@ -44,7 +44,7 @@ function project(h, plan, ticked) {
 /** 给项目配一个临时目录里的裸仓库当远端，main 跟踪它 */
 function remote(h, p) {
   const bare = path.join(h.work, 'bare' + (++seq) + '.git'); fs.mkdirSync(bare, { recursive: true });
-  H.git(bare, ['init', '-q', '--bare', '-b', 'main']); H.git(p, ['branch', '-M', 'main']); H.git(p, ['remote', 'add', 'origin', bare]); H.git(p, ['push', '-q', '-u', 'origin', 'main']);
+  H.git(bare, ['init', '-q', '--bare', '-b', 'main']); H.git(p, ['branch', '-M', 'main']); H.git(p, ['remote', 'add', 'origin', bare]); H.git(p, ['push', '-q', '-u', 'origin', 'main']); H.git(p, ['fetch', '-q']); // 提交前要先取（2026-12-29）
 }
 /** 一个会话：按 Claude Code 的顺序叫钩子，会话记录自己攒着 */
 function session(h, p) {

@@ -296,6 +296,11 @@ function analyze(cmd, ps, st, cfg, depth) {
       if (g.dyn) continue;
       if (g.sub === 'commit' && cfg.commitCheck && !st.block && !commitAll(g.args)) { const n = newFilesIssue(g, st); if (n) setBlock(st, 'new-files', n); }
       if (g.sub === 'commit' && cfg.commitCheck && !st.block) { let n = ''; try { n = specUnread(g, st.j); } catch (e) { n = ''; checkFailed('项目的提交规范', st.j, e); } if (n) setBlock(st, 'commit-format', n); }
+      // 提交前先拉代码（lib/commit-pull.js）。放在最后：别的都过了、真要提交了才叫它拉。一条命令提交几个仓库的，一次说全
+      if (g.sub === 'commit' && cfg.commitCheck && (!st.block || st.kind === 'commit-pull')) {
+        let n = ''; try { n = require('../lib/commit-pull').issue(repoRoot(g.dir) || g.dir, st.j); } catch (e) { n = ''; checkFailed('提交前拉代码', st.j, e); }
+        if (n && st.block) { if (!st.block.includes(n)) st.block += '\n' + n; } else if (n) setBlock(st, 'commit-pull', n);
+      }
       }
     }
   }
@@ -394,6 +399,7 @@ function check(j) {
     try { if (feedback && st.sig) tail = feedback.registerBlock(j, st.kind, st.sig, st.block, action, st.target); } catch (e) { /* 记不了编号也照样拦 */ }
     // 不能放行的（读令牌、整仓 add）：全自动模式下不让它停下等人。
     // 过程文件先留着那一道不算：它本来就不用做什么，也没有要留给用户的事
+    if (!tail && cfg.autoMode && st.kind === 'commit-pull') tail = '\n全自动模式：我不在。照上面说的取回来、合进来，合得进来就接着提交；要问我的这次先不提交，写进最后的交代，接着做别的。';
     if (!tail && cfg.autoMode && st.kind !== 'keep') {
       tail = '\n全自动模式：我不在，不要停下等我。这条命令不要跑：照上面说的换一个做法；换不了，就把这一步留给我，写进最后的交代，接着做别的。';
       try { if (report) report.note(j, { kind: 'hand', title: '没让它跑：' + cmd.replace(/\s+/g, ' ').slice(0, 120), detail: st.block.split(/\r?\n/)[0].replace(/^\[vibe-kit[^\]]*\]\s*/, '') }); } catch (e) { /* 记不了不影响 */ }

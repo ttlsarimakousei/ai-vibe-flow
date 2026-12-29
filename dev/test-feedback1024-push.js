@@ -54,6 +54,7 @@ H.ok('只说推送的开口提示：直接推，不提合并', /直接 git push�
 H.ok('合并推送的工具不在了', !require('fs').existsSync(tool));
 // 提交方式"关"（这个假目录的设置）：用户说了合并成1条推送，合并时的 reset --soft 和重新提交都不拦
 H.ok('说了合并成1条推送：git reset --soft 到远端分支不拦', guard(rp.dir, 'git reset --soft origin/HEAD', '合并成1条推送') === null, guard(rp.dir, 'git reset --soft origin/HEAD', '合并成1条推送'));
+H.git(rp.dir, ['fetch', '-q']); // 提交前要先取（2026-12-29）
 H.ok('说了合并成1条推送：合并后的重新提交不拦（不要求再说"提交"）', guard(rp.dir, 'git commit -m "fix: 合并两处修改"', '合并成1条推送') === null, guard(rp.dir, 'git commit -m "fix: 合并两处修改"', '合并成1条推送'));
 H.ok('只说了推送：提交方式"关"时 git commit 照旧不提交', blocked(guard(rp.dir, 'git commit -m "fix: 合并两处修改"', '推送')), guard(rp.dir, 'git commit -m "fix: 合并两处修改"', '推送'));
 

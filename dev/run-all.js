@@ -54,6 +54,7 @@ suites.unshift(['11-18 议题 #484—#489（审查材料、临时目录证据、
 suites.unshift(['第 92—94 条 探索多角度讨论、复用和简化、到点替你定的事', 'test-feedback1120.js', []]);
 suites.unshift(['11-21 全量审核：坏锁、钩子出错记反馈、载入崩时 push 确认、查库副作用函数', 'test-feedback1121.js', []]);
 suites.unshift(['12-28 放后台跑的验证命令启动不算跑过', 'test-background.js', []]);
+suites.unshift(['12-29 提交前先拉代码', 'test-commit-pull.js', []]);
 suites.unshift(['12-29 项目自己的提交规范优先', 'test-commit-spec.js', []]);
 suites.unshift(['12-29 推送、提交、归档、开工认错业务话，开工提示和检查点提醒', 'test-feedback1229.js', []]);
 suites.unshift(['12-28 自带的 Node', 'test-own-node.js', []], ['12-28 第二批：2.1.358、OpenSpec 2.x', 'test-feedback1228.js', []]);

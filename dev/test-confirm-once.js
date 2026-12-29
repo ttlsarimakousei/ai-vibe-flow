@@ -25,7 +25,7 @@ H.section('A4 提交、推送：说过一次，中间答了别的提问框也照
   const bare = path.join(h.root, 'remote.git');
   spawnSync('git', ['init', '-q', '--bare', bare], { windowsHide: true });
   H.git(proj, ['remote', 'add', 'origin', bare]);
-  H.git(proj, ['push', '-q', '-u', 'origin', 'HEAD']);
+  H.git(proj, ['push', '-q', '-u', 'origin', 'HEAD']); H.git(proj, ['fetch', '-q']); // 提交前要先取（2026-12-29）
   let n = 0;
   const edit = H.tr.ran('Edit', { file_path: path.join(proj, 'src', 'A.java'), old_string: 'class A {}', new_string: 'class A { int x; }' }, 'ok');
   const run = (command, entries) => { n++; return H.hook(h, 'guard-commit', { session_id: 's-a4-' + n, cwd: proj, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id: 'toolu_a4_' + n, transcript_path: H.transcript(path.join(h.root, 'a4-' + n + '.jsonl'), entries) }); };
@@ -163,7 +163,7 @@ H.section('A11 斜杠命令：/vk-commit、/vk-push、/vk-archive、/vk-review�
   const bare = path.join(h.root, 'remote.git');
   spawnSync('git', ['init', '-q', '--bare', bare], { windowsHide: true });
   H.git(proj, ['remote', 'add', 'origin', bare]);
-  H.git(proj, ['push', '-q', '-u', 'origin', 'HEAD']);
+  H.git(proj, ['push', '-q', '-u', 'origin', 'HEAD']); H.git(proj, ['fetch', '-q']); // 提交前要先取（2026-12-29）
   H.write(path.join(proj, 'src', 'A.java'), 'class A { int x; }\n');
   H.git(proj, ['commit', '-qam', 'fix: A 加字段']);
   const push = (entries) => { n++; return H.hook(h, 'guard-commit', { session_id: 's-a11-' + n, cwd: proj, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git push' }, tool_use_id: 'toolu_a11_' + n, transcript_path: H.transcript(path.join(h.root, 'a11p-' + n + '.jsonl'), entries) }); };
