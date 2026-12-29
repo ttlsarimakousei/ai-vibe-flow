@@ -235,6 +235,7 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 核对和改法见 [feedback-20261109-2.md](feedback-20261109-2.md)。结构上的变化：
 
 - **跑通的启动写回项目说明**（`tools/devserver.js` 的 `noteStartLine`、`afterUp`）：起来了（`waitUp` 的 `done`）、已经在跑的两处调。项目说明在哪：从运行目录往上找有 `.vibe/project.md` 的目录，到 git 仓库根为止；没有就建在仓库根（用 `onboard.renderProject([])` 的表头，带自动探索的标记，探索按"这里生成的"并进去）。一行的键是"跑通的启动（名字，日期）"，超过 `onboard` 的 12 字键长，探索不会当成它的行。读改写拿 `<project.md>.lock`。
+- **开着浏览器一步步操作**（`page/live.js`、`page/live-view.js`，2026-12-29，开关 `liveBrowser` 默认关）：关着时 live.js 不做事，页面照场景文件跑；开着时 `guard-ask`（模型调技能）、`task-anchor`（用户敲 /vk-see-page）告诉模型换成它，用法在技能的 `live.md`。`open` 起一个看管进程（`__keep`，没有控制台窗口），浏览器在它手里，后面的命令走命名管道递过去，几条 Bash 用同一个窗口；记录在系统临时目录 `vk-live/`，一个会话一份。页面用 Playwright 的带编号快照（`ariaSnapshot` 的 ai 模式）瘦身后交给模型，提示由页面里的观察脚本当场记；`save` 把走过的步骤转成场景文件。证据只认带 `PAGE_LIVE {"ok":true` 的（`expect` 查过）。配置页、套件自己的文件在 `page/browser.js` 的 `guard` 里按请求拦，场景、探针、一步步操作都走它；
 - **测试账号表**（`lib/login.js`）：会话开始（`session-start`）带汇总、壳子里子项目带名字；开口（`task-anchor`）认出用户给了账号、说到启动，提醒记下来（只有整句是 `x/y` 时才读上一条回复）；场景执行器 `page/scenario-run.js` 的 `subst` 先换 `{{login.…}}`（不进 `result.values`），整个场景跑通了 `markOk` 写 `lastOk`（拿 `<login.json>.lock`）。
 - **tmp 里的账号、登录场景**：`tidy.keepCheck`，`guard-vibe` 在 `vibeCheck` 之后调；同一个文件只拦一次（`blockOnce`，和过程文件共用 `<会话>-process.json`）。
 
