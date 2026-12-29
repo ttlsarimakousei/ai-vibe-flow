@@ -367,9 +367,11 @@ function planNext(j, c) {
   if (dirty) {
     // 提交方式（用户 2026-10-17 定的）：自动——提交一次；询问——问用户一次；关——不提交。提交过一次的（成没成）不再催，接着问怎么实施
     const mode = S.commitModeOf(S.readConfig());
+    // 项目有自己的提交规范的，"docs: 提案 xx" 只是意思，写法按项目的
+    let own = ''; try { const sp = require('./commit-spec').find(root); if (sp) own = '提交信息按项目自己的提交规范 ' + sp.rel + ' 写。'; } catch (e) { own = ''; }
     const msg = mode === 'off' ? '' : once(j, 'plan-commit|' + c.dir, fingerprint(c.dir, 'tasks'), mode === 'ask'
-      ? c.name + ' 的需求文档审过了。提交方式是"询问"：用提问框问用户是否提交 docs: 提案 ' + c.name + '（选项"提交定稿"和"先不提交"），用户说提交再提交；这一问答完接着问开不开始实施。'
-      : c.name + ' 的需求文档审过了，提交本变更的产物一次 docs: 提案 ' + c.name + '（只 add 这个变更目录），然后问开不开始实施。');
+      ? c.name + ' 的需求文档审过了。提交方式是"询问"：用提问框问用户是否提交 docs: 提案 ' + c.name + '（选项"提交定稿"和"先不提交"），用户说提交再提交。' + own + '这一问答完接着问开不开始实施。'
+      : c.name + ' 的需求文档审过了，提交本变更的产物一次 docs: 提案 ' + c.name + '（只 add 这个变更目录）。' + own + '然后问开不开始实施。');
     if (msg) return msg;
   }
   if (S.flowState(j).holdApply) return '';

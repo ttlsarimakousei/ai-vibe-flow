@@ -92,8 +92,9 @@ let commits = [];
 let blame = null;
 if (repo) {
   const rel = path.relative(repo, file);
-  const log = git(repo, ['log', '--format=%h%x09%ad%x09%s', '--date=short', '-n', '20', '--', rel]);
-  if (log) commits = log.trim().split(/\r?\n/).filter(Boolean).map((l) => { const [h, d, ...s] = l.split('\t'); return { h, d, s: s.join('\t') }; });
+  const log = git(repo, ['log', '--format=%x1e%h%x09%ad%x09%s%n%b', '--date=short', '-n', '20', '--', rel]);
+  // 项目规范限了标题字数的，来源写在正文里：正文里有"源自"的那一行接到标题后面
+  if (log) commits = log.split('\x1e').map((x) => x.trim()).filter(Boolean).map((x) => { const [l, ...body] = x.split(/\r?\n/); const [h, d, ...s] = l.split('\t'); const from = s.join('\t').includes('源自') ? '' : (body.find((b) => b.includes('源自')) || '').trim(); return { h, d, s: s.join('\t') + (from ? '（' + from.replace(/^[（(]|[）)]$/g, '') + '）' : '') }; });
   if (line) {
     const b = git(repo, ['blame', '-L', line + ',' + line, '--porcelain', '--', rel]);
     if (b) {

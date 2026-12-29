@@ -984,7 +984,14 @@ async function handle(j) {
       if (dirty.length) {
         writeState(ckey, { turnId, at: Date.now() });
         const where = dirty.map((d) => path.basename(d.root) + '（' + d.count + ' 个文件）').join('、');
-        const how = '先自己把 diff 过一遍（有没有调试代码、误改、漏改），然后进到对应的仓库（git -C <目录>），只 git add 你这一轮改的和新建的文件（新建的 git 不会自动带上；不用 -A、.、-u，也不用 commit -a），一件事一次提交，信息按"类型: 内容"写（例：feat: 新增修改页面）；只提交不 push';
+        // 项目有自己的提交规范的，指给它那一份（lib/commit-spec.js）
+        const KIT_FORM = '"类型: 内容"写（例：feat: 新增修改页面）'; let specNote = KIT_FORM;
+        try {
+          // 几个仓库各按各的：有的有规范、有的没有
+          const own = dirty.map((d) => ({ name: path.basename(d.root), spec: require('../lib/commit-spec').find(d.root) })); const form = (s) => (s ? '项目自己的提交规范 ' + s.rel + ' 写（没读过先读：' + s.file + '）' : KIT_FORM);
+          if (own.some((o) => o.spec)) specNote = new Set(own.map((o) => (o.spec ? o.spec.file : ''))).size === 1 ? form(own[0].spec) : own.map((o) => o.name + ' 的按' + form(o.spec)).join('，').replace(/^/, '仓库各写各的：');
+        } catch (e) { /* 找不了就按套件的说 */ }
+        const how = '先自己把 diff 过一遍（有没有调试代码、误改、漏改），然后进到对应的仓库（git -C <目录>），只 git add 你这一轮改的和新建的文件（新建的 git 不会自动带上；不用 -A、.、-u，也不用 commit -a），一件事一次提交，信息按' + specNote + '；只提交不 push';
         const plain = plainCommitAsk(j, cfg, entries, changes, lastSaid);
         // 用户说了先不提交：哪一档都不再催同一份改动。询问档里用户已经说了提交：照自动那样催它现在提交
         const saidCommit = mode === 'ask' && userSaid(entries, 'commit').ok;
