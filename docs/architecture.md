@@ -39,7 +39,8 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 |---|---|
 | `session.js` | 公共入口：开关与封条、会话记录、变更、壳子、审查记账、阶段展示、真人动作和压缩窗口。状态锁、调用缓存、意图与范围指纹拆到专用模块，保持旧调用方接口 |
 | `auto-run.js` | 自动实施这一趟（第 85—87 条，2026-11-12）：用户说停关自动（`stopByUser`）、全部通过套件关自动（`finish`，verify-gate 调）、任务都做完了审查或自测催够了没动也关（`giveUp`，第 88 条，20261113 这一版起）、实施一律自动（2026-11-18，替代"先问自动还是人工"）：用户说开工、说过停又说继续直接开（`autoOn`，task-anchor 调），套件自己关了之后用户报问题改代码时直接重开（`autoOnEdit`，pre-edit 调，按 `autoFix`、`fixAskTurn` 判断，关自动的那一轮不重开）；表外 change 的自测记录 `state/change-selftest.json`（跨会话） |
-| `plan-link.js` | 哪些 change 可能是一件事（第 61、62 条）：名字前缀、文档互相提到、任务改同一批文件。只给线索，问过的记在 `state/plan-link.json` |
+| `plan-link.js` | 哪些 change 可能是一件事（第 61、62 条）：名字前缀、文档互相提到、任务改同一批文件。只给线索，问过的记在 `state/plan-link.json`。`belongs`、`outsiders`（2026-12-31，第 97 条）：哪些变更算这个大任务的，认探索记录点名和文档提到两样；`big-task.build` 把误补进表的放进 `task.others`，不进 `task.changes` |
+| `brought-in.js` | 代码变了是不是只因为合进来了别人的提交（2026-12-31，第 98 条）：`othersOnly` 按 `git log --raw` 里最后动这个文件的那一笔比作者和内容，`snapshot`、`onlyMerged` 给自测登记用。只有指纹对不上了才算 |
 | `flow-policy.js` | 两阶段资格、审查点（`points` 必审：整套文档 `tasks`、整个 change `change`；`reviewable` 加上用户点名才审的单份文档和组）、轮数与关联指纹、人工 Ask 去重、定稿后的 apply 衔接 |
 | `own-node.js` | 套件自带的 Node（2026-12-28）：装（从安装包的官方 zip 里解出 node.exe、按校验值核对、真的跑一次、和电脑上的 Node 读到的源码比一遍）、现在用哪个、钩子登记的命令怎么写、把命令里 `node <套件的脚本>` 换成自带的（`rewrite`）、把 PostToolUse 收到的还原回来（`normalize`）、卸载。不依赖 session |
 | `command-rewrite.js` | 只改写"命令开头"的那个程序名（2026-12-28 从 openspec.js 抽出来）：`openspec.js` 和 `own-node.js` 各给一个认什么的函数 |
@@ -201,7 +202,7 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 
 ## 自带的 OpenSpec 和提交方式（2026-10-17）
 
-**自带的 OpenSpec**：安装包里带一份 OpenSpec（`kit/openspec/node_modules`，打包时的最新版）。安装器用它生成 `/opsx:explore、propose、new、continue、apply、verify、archive`（1.14.3 还会带上 `sync`）的命令和技能，装成用户级，清单 `installed.json` 的 `openspec` 记着装了哪些文件，卸载、换版本时按它收回。guard-commit 的 `handle` 先跑原有的全部检查（`check`），拦下、要问的照旧；放行的命令里以 `openspec` 开头的段，用 PreToolUse 的 `updatedInput` 改成 `node "<自带的 openspec.js>"`，项目还没有 `openspec/` 的先 `init --tools none`。Node 低于它要求的版本时 `usable()` 为假：不生成命令、不改写，用同事自己装的。使用统计由 settings.fragment.json 的 `OPENSPEC_TELEMETRY=0` 关掉。 2026-12-28 升到 2.4.2：2.0 起它自己不生成 `/opsx:*` 了，安装器跑 `init --tools claude --scope project` 拿到技能，照技能正文生成这八个命令，参考文件写全路径；总入口技能 `openspec` 不装（流程的门认的是具体技能）。
+**自带的 OpenSpec**：安装包里带一份 OpenSpec（`kit/openspec/node_modules`，打包时的最新版）。安装器用它生成 `/opsx:explore、propose、new、continue、apply、verify、archive`（1.14.3 还会带上 `sync`）的命令和技能，装成用户级，清单 `installed.json` 的 `openspec` 记着装了哪些文件，卸载、换版本时按它收回。guard-commit 的 `handle` 先跑原有的全部检查（`check`），拦下、要问的照旧；放行的命令里以 `openspec` 开头的段，用 PreToolUse 的 `updatedInput` 改成 `node "<自带的 openspec.js>"`，项目还没有 `openspec/` 的先 `init --tools none`。Node 低于它要求的版本时 `usable()` 为假：不生成命令、不改写，用同事自己装的。使用统计由 settings.fragment.json 的 `OPENSPEC_TELEMETRY=0` 关掉。 2026-12-28 升到 2.4.2、12-31 升到 2.5.0（各技能正文短了一半左右，用不到的步骤挪进 `references/`，一起装）：2.0 起它自己不生成 `/opsx:*` 了，安装器跑 `init --tools claude --scope project` 拿到技能，照技能正文生成这八个命令，参考文件写全路径；总入口技能 `openspec` 不装（流程的门认的是具体技能）。
 
 **提交方式** `commitMode`（关 / 询问 / 自动，默认关，`session.commitModeOf`）替代以前的 `autoCommit`（只管 Apply 自动）和 `plainCommit`（不走 OpenSpec 的改动），人工和自动都用。guard-commit 的 `consentIssue` 管能不能提交：关——用户说了才提交；询问——用户在就让它问、自动模式下用户不在就不提交并记进报告；自动——做完一件完整的事（新勾完任务、审查修复收尾、需求文档四份定稿）才提交。verify-gate 收工时按同样三档提醒；需求文档四份都写完才提醒提交。
 
@@ -281,3 +282,14 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 - **跨壳子开工**（`session-projects.nearChanges`、`apply-scope.grant`、`review-runner.changeOf`）：话里点名、当前目录下找不到的变更，按名字到上一级目录下的别的目录、上两级目录下再下一层找 `openspec/changes/<名字>`；`grant` 找到唯一一个就开它（这边 plan.md 的大任务也列了它时一起进范围），开工范围的 `roots` 是那个壳子和它的子项目。`review.js --change` 同样找。
 - **放后台跑的验证命令**（2026-12-28，`evidence.recordLaunch`、`evidence.settle`、`session-transcript.taskOutcomes`）：PostToolUse 在启动那一刻就来，`tool_response` 是空的"成功"加 `backgroundTaskId`；跑完没有工具钩子，只有会话记录里的通知。启动时把任务号、代码指纹记进 `state/bg-verify.json`（DISPOSABLE_STATE，一天作废、最多 20 条），收工检查开头、`workflow.js` 和 `review.js` 那类命令执行之前（`guard-commit`）按通知结算：退出码是 0、输出文件末尾没写着没过的（`evidence.passed`）转成证据，别的丢掉；用 TaskStop 停掉的不来通知，认它的工具结果。结算按任务号认，不看是哪个会话起的。起服务的（`guard-process.startsServer`）不记。收工检查自己也看会话记录，和结算同一个口径：最后一次修改之后只有还在后台跑的，拦一次说启动不算。登记不上时的提示分两种：自己这个会话起的，等通知；别的会话起的，在这里重跑（按环境变量 `CLAUDE_CODE_SESSION_ID` 分，2.1.120 没有就两种都说）。启动时的指纹有个边界：命令跑的时候自己生成了没被忽略的文件，结算出来的证据对不上现在的代码，提示在前台重跑。推送许可照旧启动就算用掉。
 - **验证证据在壳子里分仓库记**（`evidence.recordTool`、`evidence.shellTargets`、`evidence.current`）：壳子根跑、没点子项目的命令，会话用编辑工具改过哪些子项目就各记一条（同一条命令记同一个 `cmd` 和 `parts`）；一个子项目都没改过的照旧算壳子加全部子项目的整个指纹。`current` 查壳子时，壳子名下有记录才算整个指纹；同一个 `cmd` 的几条要都还对才算（复审 R1：改了 B，A 那条不能单独顶着）。
+
+## 20261231（第 96—98 条）
+
+核对和改法见 [feedback-20261231.md](feedback-20261231.md)。结构上的变化：
+
+- **做没做完只看 Claude 要做的**（`big-task.changeInfo`）：`todo` 不数 `[用户验收]`、写明后做的任务，这些数进 `wait`。阶段、`finished`、进度文字都跟着它。
+- **在做哪个大任务**（`big-task.forSession`、`workingOn`）：会话动过的变更哪个大任务都不归、文档又比没做完的大任务的探索记录新，返回 null，按表外的变更走（`outsideNow`）。`workingOn` 只认真动过、接回过的，收工往表里补新变更时用它，不用 `forSession` 的"只剩一个就是它"。
+- **计划表的状态列**（`session-plan.planTouch`、`after-tool.planSync`）：改了 proposal.md、tasks.md，或者命令里带 openspec、tasks.md 的，对着这几个变更算一遍，换了一步才写那一格；`writeCells` 只换那几行，读写之间文件变了就不写。`refreshPlan` 的汇总照旧带几比几。
+- **指纹统一换行**：`workspace.lf`；代码指纹看 `.gitattributes` 里 `*`、`*.后缀` 两种写法（`eolRules`），审查点、需求文档的指纹一律按 LF。升级前记的用老算法（`raw`）再比一次。
+- **审的时候每个文件什么样**（`state/review-inputs.json`，GLOBAL_STATE）：每个 change 记最近三份，只有文件名、哈希和各仓库的 HEAD。`reviewWhy` 拿它说出审过之后改了哪几个文件，`mergedOnly` 拿它认别人的提交。审查点记录多两项：`passedFp`（上一次审过的指纹，再审没审成也带着）、`waived`（用户说了提交时的指纹，`waiveCommitted` 记）。
+- **先审再提交**（`flow-policy.firstReview`、`guard-git.consentIssue`）：自动模式、任务都做完、代码一次都没审过才拦；收工这一次也不同时催提交（`stop()` 返回值上的 `first`）。`stop()` 返回值上的 `tell` 由 verify-gate 放进 `systemMessage`，直接给用户看。
