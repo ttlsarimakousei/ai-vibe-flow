@@ -10,7 +10,7 @@
  *               2.1.120、2.1.259、2.1.289 实测都支持（docs/claude-code-facts.md）。
  *   项目没初始化  改写 openspec 命令之前，项目里还没有 openspec/ 的，先用这份 init --tools none（只建 openspec/，不往项目里写命令文件；ensureRoot）。
  *   使用统计    关掉：安装器在 settings.json 的 env 里写 OPENSPEC_TELEMETRY=0，这里起进程也带上。
- * 用套件自带的 Node 跑（lib/own-node.js）。自带的 Node 用不了、电脑上的又低于它要求的版本（2.4.2 要 22.20）时什么都不做（usable 为假）：
+ * 用套件自带的 Node 跑（lib/own-node.js）。自带的 Node 用不了、电脑上的又低于它要求的版本（2.5.0 要 22.20）时什么都不做（usable 为假）：
  *   不改写命令、不装用户级命令，用同事自己装的、项目里初始化好的。
  * 出错一律当没这回事：改写不了就让原命令照常跑。
  */
@@ -100,7 +100,7 @@ function ensureRoot(cwd) {
 const PROPOSE_FILE = /(?:^|\/)(?:openspec-propose\/SKILL\.md|opsx\/propose\.md)$/i;
 // 2026-11-12 起需求一次写到 tasks（第 85 条，仓库主人定的，替代 10-17 的"一份一份来"）：原文的"一步生成全部"照做，套件只补三件事
 const KIT_PROPOSE_RULE = '> **vibe-kit 的规矩（优先于下面 OpenSpec 的原文）**：探索记录"还没定的"清空了才写。proposal → specs → design → tasks 一次写完，中间不停、不问审查；'
-  + '写的时候有任何疑问用提问框问用户，探索记录、用户的话、读过的代码和材料里没有的不写进需求。四份写完强制审一次整套（review.js run --mode proposal --point tasks，不问用户），改到过了按提交方式提交，再用提问框问开不开始实施（问题里写变更名，选项"开始实施""先不实施"）。下面原文里"写完就开工"的部分不照做。\n\n';
+  + '写的时候有任何疑问用提问框问用户，探索记录、用户的话、读过的代码和材料里没有的不写进需求。四份写完强制审一次整套（review.js run --mode proposal --point tasks，不问用户），改到过了按提交方式提交，再用提问框问开不开始实施（问题里写变更名，选项"开始实施""先不实施"）。下面原文说写完文档就停、只交代一句等用户再来：不照做，接着做上面的审查、提交、提问；用户选了开始实施再改代码。\n\n';
 const EXPLORE_FILE = /(?:^|\/)(?:openspec-explore\/SKILL\.md|opsx\/explore\.md)$/i;
 // 自带模板要求决定留在对话里、写文件前单独确认，死机探索结果就没了（用户 2026-11-03 定的：探索结果要全记）
 const KIT_EXPLORE_RULE = '> **vibe-kit 的规矩（优先于下面 OpenSpec 的原文）**：探索结果边谈边写进文件，不留在对话里，死机了也能接回。第一次有结论时跑 `node "$HOME/.claude/vibe-kit/tools/plan.js" new --task <大任务名> --changes <变更名，逗号分隔>`，建 `openspec/plan.md` 的一节和 `openspec/explore/<大任务名>.md`，之后定一件写一件。'

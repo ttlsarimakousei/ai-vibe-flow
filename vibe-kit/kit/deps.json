@@ -52,27 +52,20 @@
       "label": "自带的 OpenSpec（/opsx:* 命令）",
       "main": "@fission-ai/openspec",
       "node": ">=22.20.0",
-      "hash": "sha256-dbf9983a36d1b941fe00bbcd489f687e18d14ded25407d15ad3da48f91fd7826",
-      "files": 1151,
-      "bytes": 8345103,
+      "hash": "sha256-610ce912702cc8530685b2a1dbed7d0ac9cc13da600ed850e8a00c101952ef07",
+      "files": 1174,
+      "bytes": 8568699,
       "packages": [
         {
           "name": "@fission-ai/openspec",
-          "version": "2.4.2",
+          "version": "2.5.0",
           "node": ">=22.20.0",
           "license": "MIT",
-          "source": "https://registry.npmjs.org/@fission-ai/openspec/-/openspec-2.4.2.tgz",
-          "integrity": "sha512-Ys5uQAjCtEnMUw7PD3EfFNTd666hKZB3Rowby/a1/O4aZe3ACiO2rlYXH88XFn5QBRDbBebT3p5wfkejXYGRTQ==",
-          "hash": "sha256-7107c3dbdd9e39e87fdf07faa2c426e99aa1c8f745fd7078e832c958f48979f8",
-          "files": 266,
-          "bytes": 2339493,
-          "nested": [
-            {
-              "name": "chalk",
-              "version": "6.0.1",
-              "node": ">=22"
-            }
-          ]
+          "source": "https://registry.npmjs.org/@fission-ai/openspec/-/openspec-2.5.0.tgz",
+          "integrity": "sha512-G+EOojbUrkOd9s/WSfsr2m+00TqixauUGxHa4EcZFpoj3OHYREt1mtDTHbc/Y5a/MHPfJfB6Q31pRrLqsLtjlg==",
+          "hash": "sha256-f5ac505c1d9e3885f2592d26c244e76c6d870ab9e047d8f080e606ae165d3479",
+          "files": 260,
+          "bytes": 2310606
         },
         {
           "name": "@inquirer/ansi",
@@ -251,26 +244,15 @@
           "bytes": 3210
         },
         {
-          "name": "@isaacs/fs-minipass",
-          "version": "4.0.1",
-          "node": ">=18.0.0",
-          "license": "ISC",
-          "source": "https://registry.npmjs.org/@isaacs/fs-minipass/-/fs-minipass-4.0.1.tgz",
-          "integrity": "sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==",
-          "hash": "sha256-b416bc790646a88531d447926c1b1ac345348115bf12c8fd2e739a1e44d6a622",
-          "files": 6,
-          "bytes": 27408
-        },
-        {
           "name": "ansi-regex",
-          "version": "6.4.0",
+          "version": "6.6.0",
           "node": ">=12",
           "license": "MIT",
-          "source": "https://registry.npmjs.org/ansi-regex/-/ansi-regex-6.4.0.tgz",
-          "integrity": "sha512-KzTVk2tCWAHtYrvvvaP8bJKJq2pVinhLcGEQdtLIYPbmNGNyYe8QwNaTUYQp2J7/vIsUKt5QCqAfUkYyG9DkOw==",
-          "hash": "sha256-91dde40b5d4258b223984d0b2e6790f9ba4a03fd5d0446789c2963752be96337",
+          "source": "https://registry.npmjs.org/ansi-regex/-/ansi-regex-6.6.0.tgz",
+          "integrity": "sha512-XZ5apbzreCbXSKwPjJstu8R0zOi247w3XYwWxtwBXgpZrCyc1Ka7p9/xY0A9/diMewmHbEKz+FIraWaEWjlN5g==",
+          "hash": "sha256-c99aa9597c5f8680023cacea391db982f6504d147c722da9061886dbd37c806a",
           "files": 3,
-          "bytes": 3085
+          "bytes": 5213
         },
         {
           "name": "balanced-match",
@@ -296,14 +278,14 @@
         },
         {
           "name": "chalk",
-          "version": "5.6.2",
-          "node": "^12.17.0 || ^14.13 || >=16.0.0",
+          "version": "6.0.1",
+          "node": ">=22",
           "license": "MIT",
-          "source": "https://registry.npmjs.org/chalk/-/chalk-5.6.2.tgz",
-          "integrity": "sha512-7NzBL0rN6fMUW+f7A6Io4h40qQlG+xGmtMxfbnH/K7TAtt8JQWVQK+6g0UXKMeVJoyV5EkkNsErQ8pVD3bLHbA==",
-          "hash": "sha256-2b6b28ab4ca2c74435504882339b70d612dc94a901e1a6a76e3e4541a44f7fe2",
+          "source": "https://registry.npmjs.org/chalk/-/chalk-6.0.1.tgz",
+          "integrity": "sha512-/Ce6KNm3vIbWdMlNna6RVIZ/ICQxnJxCicet5LBKK9ZffBkqzDw0xh9EiKSljdRtiIQ1S1z4YgcscUUGzNCWrA==",
+          "hash": "sha256-cb7a63b2a0df7696757df0150ae080c655fde99de5770f3708da2a6eacb3dd69",
           "files": 7,
-          "bytes": 19484
+          "bytes": 24428
         },
         {
           "name": "chardet",
@@ -315,17 +297,6 @@
           "hash": "sha256-a5c8a83d52d551417d698cd1fcf3dbe86a146038cbc435259bcf894e90623374",
           "files": 14,
           "bytes": 83778
-        },
-        {
-          "name": "chownr",
-          "version": "3.0.0",
-          "node": ">=18",
-          "license": "BlueOak-1.0.0",
-          "source": "https://registry.npmjs.org/chownr/-/chownr-3.0.0.tgz",
-          "integrity": "sha512-+IxzY9BZOQd/XuYPRmrvEVjF/nqj5kgT4kEq7VofrDoM1MxoRjEWkrCC3EtLi59TVawxTAn+orJwFQcrqEN1+g==",
-          "hash": "sha256-e2316dbab3b3b80dd083818e8b27570bb04de7d8fef835fcb42a53a2e208b856",
-          "files": 6,
-          "bytes": 9026
         },
         {
           "name": "cli-cursor",
@@ -515,28 +486,6 @@
           "bytes": 4987
         },
         {
-          "name": "minipass",
-          "version": "7.1.3",
-          "node": ">=16 || 14 >=14.17",
-          "license": "BlueOak-1.0.0",
-          "source": "https://registry.npmjs.org/minipass/-/minipass-7.1.3.tgz",
-          "integrity": "sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==",
-          "hash": "sha256-f2243c1eec584c7932d3919f299362a7cb13bda6155c561bac383e9ca680a733",
-          "files": 6,
-          "bytes": 70882
-        },
-        {
-          "name": "minizlib",
-          "version": "3.1.0",
-          "node": ">= 18",
-          "license": "MIT",
-          "source": "https://registry.npmjs.org/minizlib/-/minizlib-3.1.0.tgz",
-          "integrity": "sha512-KZxYo1BUkWD2TVFLr0MQoM8vUUigWD3LlD83a/75BqC+4qE0Hb1Vo5v1FgcfaNXvfXzr+5EhQ6ing/CaBijTlw==",
-          "hash": "sha256-3c20ba5d03ba5838734c776c6f221561d36b2d33548b4f654be52911da94a7e2",
-          "files": 8,
-          "bytes": 38679
-        },
-        {
           "name": "mute-stream",
           "version": "3.0.0",
           "node": "^20.17.0 || >=22.9.0",
@@ -571,14 +520,14 @@
         },
         {
           "name": "ora",
-          "version": "9.4.1",
-          "node": ">=20",
+          "version": "10.0.0",
+          "node": ">=22",
           "license": "MIT",
-          "source": "https://registry.npmjs.org/ora/-/ora-9.4.1.tgz",
-          "integrity": "sha512-6VlU9MLXbjVQD04AZCMX28hVtA5bUoadvUqO76MUCVA0ilwJbMiHsITRPfyVm6p/BC0Av/BXMujx39WCe1LEqw==",
-          "hash": "sha256-3101ba4395fdb09021834e6d49721c527d3aaf80f4eb3d987758abe28a826929",
+          "source": "https://registry.npmjs.org/ora/-/ora-10.0.0.tgz",
+          "integrity": "sha512-jlxvSlLi1aKgPUnRf8NMjwyor1CM4K+faxuycHYTvygjjtkM596tQBXGEp/PQAVqzftrCBMRJlw6+RAJS5nOtQ==",
+          "hash": "sha256-554781ae88db9f0df7f6e3c076795bed6ea1f177847ecd62be02a3a2738c6b97",
           "files": 3,
-          "bytes": 20161
+          "bytes": 28465
         },
         {
           "name": "path-key",
@@ -659,14 +608,14 @@
         },
         {
           "name": "skills",
-          "version": "1.10.1",
+          "version": "1.11.0",
           "node": ">=22.20.0",
           "license": "MIT",
-          "source": "https://registry.npmjs.org/skills/-/skills-1.10.1.tgz",
-          "integrity": "sha512-1MeCSbmkj2h67upAOckv0Wvo22hjnghhJGp7NeBWkmWe0+1Pmmat5apbNd+RfmzpJZHMyD00Ztk+YojglGS6bQ==",
-          "hash": "sha256-ca9eaa74550de32242c65300d56c4c52d98aee5991920cc67ec56ee5a90126e7",
-          "files": 24,
-          "bytes": 783024
+          "source": "https://registry.npmjs.org/skills/-/skills-1.11.0.tgz",
+          "integrity": "sha512-vR7f/MGsM35UERuDF+puDh/7I4YtJEouYMnw1VplAeyvPLu9+sec4Cph6xsZbP0kUpQUEzczb1J5k1SUMFrfrw==",
+          "hash": "sha256-244f413cb18ca16523187d7db90a75f4923aa327d904f899c1ed8d8e2bf6e3fd",
+          "files": 61,
+          "bytes": 979107
         },
         {
           "name": "stdin-discarder",
@@ -703,14 +652,14 @@
         },
         {
           "name": "tar",
-          "version": "7.5.24",
-          "node": ">=18",
+          "version": "8.2.3",
+          "node": ">=22",
           "license": "BlueOak-1.0.0",
-          "source": "https://registry.npmjs.org/tar/-/tar-7.5.24.tgz",
-          "integrity": "sha512-to/OxuCk5DeVONcjjODT7aeoRq5NIPPlfPc0tNML+wLlnf6u5BcJz97Uukv3pT3jzorkFhUevylkAiBr+ZmV2w==",
-          "hash": "sha256-34afa9d1edc7b3a6e8aa3e0e0102df3f569a5c3866c84722054e9fbb776a9387",
-          "files": 66,
-          "bytes": 538848
+          "source": "https://registry.npmjs.org/tar/-/tar-8.2.3.tgz",
+          "integrity": "sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==",
+          "hash": "sha256-752695a5c598149c259bf5fcde3ea06b051f46e0c7aab4acb5193b591d01be83",
+          "files": 90,
+          "bytes": 751493
         },
         {
           "name": "tinyglobby",
@@ -733,17 +682,6 @@
           "hash": "sha256-e244955423870d22cdd48f5fabb9e8d98fd832da21e7d92a8ad72c852cad0abc",
           "files": 4,
           "bytes": 5956
-        },
-        {
-          "name": "yallist",
-          "version": "5.0.0",
-          "node": ">=18",
-          "license": "BlueOak-1.0.0",
-          "source": "https://registry.npmjs.org/yallist/-/yallist-5.0.0.tgz",
-          "integrity": "sha512-YgvUTfwqyc7UXVMrB+SImsVYSmTS8X/tSrtdNZMImM+n7+QTriRXyXim0mBrTXNeqzVF0KWGgHPeiyViFFrNDw==",
-          "hash": "sha256-39efa1e685f17bbf0e908fc9e325b44553d9dce02172ce0496a945b50af8f6e7",
-          "files": 6,
-          "bytes": 23106
         },
         {
           "name": "yaml",
