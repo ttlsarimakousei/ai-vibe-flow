@@ -404,3 +404,24 @@ npm 上最新是 2.1.289（2026-10-03）。下面这些来自官方的 CHANGELOG
 - 2.1.348：慢的 commit、push 不会因为子代理交结果被挪到后台。
 - 2.1.353：用户 settings.json 里的 `disableAllHooks` 比项目的 `settings.json` 优先，比不过 `settings.local.json`。
 - 2.1.354：Opus 5.6、Sonnet 5.6 默认 effort 是 medium；给 5.5 存的 effort、压缩窗口不带过来。Windows 上超过约 3 万字符的 Bash 命令不再起不来。
+
+## Claude 桌面应用的 Code 页（2026-12-31，实测加官方文档）
+
+桌面应用自带一份 Claude Code，读的是同一份 `~/.claude`（settings.json 的钩子和权限、技能、命令、CLAUDE.md），见官方文档 [Shared configuration](https://code.claude.com/docs/en/desktop.md)。没有真的打开应用看画面，是照它的方式起它自带的 2.1.358（Agent SDK 的 stream-json，要点头的事发 `can_use_tool`），`dev/probes/cc-desktop.js`：
+
+| 事 | 结果 |
+|---|---|
+| 装的套件 | 用现在的安装器原样装，不用改，没有钩子出错 |
+| 敲 `/vk-config` | 开口钩子拦得下，不发模型请求，地址在一条 `system/informational` 里给应用 |
+| 提问框没人答 | PermissionRequest 钩子到点收得掉：应用先收到 `can_use_tool`，到点收到 `control_cancel_request`，模型拿到套件那段话 |
+| 提问框用户答了 | 照用户的，钩子自己退 |
+| 收工检查 | 拦得住，和终端一样 |
+| 钩子的 `systemMessage` | 是一条 `system/informational`，发给应用了 |
+| 状态栏 | 脚本一次都没被调。步骤条、在跑的服务、上下文提醒看不到；"上下文用了多少"套件会改从会话记录里算 |
+
+官方文档里和内网有关的（[第三方网关版](https://claude.com/docs/third-party/claude-desktop/gateway.md)，没在内网试过）：
+
+- 桌面应用不读 `ANTHROPIC_BASE_URL`，网关在应用里配（Developer → Configure Third-Party Inference），不用登录 Claude 账号。有离线安装包，断网能装，自动更新、模型目录要关掉。
+- 网关的模型列表里，名字认不出是 Claude 的不显示：要手写 `inferenceModels`，每个加 `behavesAs`。文档只说接 Claude 模型。
+- 网关攒完整段才回的：Code 页 15 分钟没有响应头这次请求就失败，16 分钟没动静会话就结束，调不高。
+- 画进度可以用 mod（桌面应用里 2.1.286 起能用，`AbovePrompt` 这一处终端和桌面都画）。

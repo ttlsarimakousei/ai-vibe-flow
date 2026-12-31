@@ -163,6 +163,7 @@ node dev/pack.js
 | `e2e-live.js <claude.exe> [标签] [--show]` | 端到端：真的 Claude Code 里照技能敲 `page/live.js`，几条命令用同一个窗口；没说自测的拦下；开关关着的不做。`--show` 开窗口给人看 |
 | `e2e-own-node.js <claude.exe> [标签]` | 端到端：电脑上没装 Node，用带官方 Node 包、真 OpenSpec 的安装包装上，真的 Claude Code 里跑套件的工具、openspec、/opsx:propose |
 | `fetch-node.js [版本号]` | 下载自带的 Node（官方包，按校验值核对，放 `dev/.cache/node/`）；带版本号就是换版本。`pack.js` 打包时用 |
+| `probes/cc-desktop.js <版本 \| claude.exe>` | 探测：照桌面应用的方式（stream-json）起 Claude Code，套件的开口钩子、提问框到点、收工检查、状态栏还作不作数。桌面应用自带的那份在 `%LOCALAPPDATA%\Claude-Data\…\claude-code\<版本>\` |
 | `probes/cc-vk-config.js` | 探测：敲 /vk-config 发不发模型请求、屏幕上有没有地址 |
 | `probes/review-timing.js [--days N] [--anon] [--all-agents]` | 诊断（第 64、71 条）：单个文件，拷到内网直接跑，不用装套件、不发请求。读会话记录，算审查子代理的请求数、每个请求等多久、读了什么、读没读到范围外，主会话的请求花在哪、钩子拦了几次、送了多少字。报告只有路径、次数、时间，没有文件内容和命令参数 |
 | `probes/review-effort.js [--model 名字] [--times N]` | 内网对比（第 71 条）：同一段代码按默认、low、medium、high、关掉思考各审几次，看网关认不认 effort。单个文件，会发真请求，不读项目、不留会话记录、关掉钩子 |
