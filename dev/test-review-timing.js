@@ -328,7 +328,7 @@ const review = async (...a) => { try { return await H.fakeReview(...a); } catch 
     P.noteResult(d, 'change', { id: 'x', status: 'completed', issues: [{ severity: 'P1' }, { severity: 'P2' }] }, P.fingerprint(d, 'change'));
     H.ok('有问题：审查✗2', /审查✗2/.test(bar()), bar());
     P.noteResult(d, 'change', GOOD, P.fingerprint(d, 'change'));
-    H.ok('过了：审查◆', /审查◆/.test(bar()), bar());
+    H.ok('过了：审查✓（第 96 条，2026-12-31 起；以前是 ◆）', /审查✓/.test(bar()), bar());
   }
 
   H.section('人工模式不审：接着引导下一步，不停在这里');

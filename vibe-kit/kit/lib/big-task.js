@@ -15,19 +15,18 @@ const { readPlan } = require('./session-plan');
 const { readState, updateState, normKey } = require('./session-state');
 const { flowState, flowChanges } = require('./session-flow');
 
-const TICK_DONE = /^\s*[-*]\s*\[[xX]\]/gm;
-const TICK_TODO = /^\s*[-*]\s*\[ \]/gm;
-
-/** 一个 change 现在什么样：没建、写需求中（没有 tasks.md 或没有任务）、做到几项、归档了没有 */
+/**
+ * 一个 change 现在什么样：没建、写需求中（没有 tasks.md 或没有任务）、做到几项、归档了没有。
+ * todo 只数 Claude 要做的；留给用户的（[用户验收]、写明后做的）数进 wait，不算没做完（第 96 条，2026-12-31：以前也算，
+ * 只剩用户验收时一直停在"做任务"，状态栏到不了自测、核验，全面自测也没人催）
+ */
 function changeInfo(name, changesDir) {
   const dir = path.join(changesDir, name);
-  const info = { name, dir, exists: fs.existsSync(dir), archived: false, done: 0, todo: 0, total: 0 };
+  const info = { name, dir, exists: fs.existsSync(dir), archived: false, done: 0, todo: 0, wait: 0, total: 0 };
   if (info.exists) {
     try {
-      const t = fs.readFileSync(path.join(dir, 'tasks.md'), 'utf8');
-      info.done = (t.match(TICK_DONE) || []).length;
-      info.todo = (t.match(TICK_TODO) || []).length;
-      info.total = info.done + info.todo;
+      for (const t of require('./task-types').parse(fs.readFileSync(path.join(dir, 'tasks.md'), 'utf8'))) { if (t.done) info.done++; else if (['user', 'deferred'].includes(t.kind)) info.wait++; else info.todo++; }
+      info.total = info.done + info.todo + info.wait;
     } catch (e) { /* 还没有 tasks.md */ }
     return info;
   }
@@ -36,9 +35,9 @@ function changeInfo(name, changesDir) {
 }
 
 function build(osDir, plan, name, explore, rows) {
+  const changesDir = path.join(osDir, 'changes');
   // 表里混进去的无关变更（第 97 条，lib/plan-link.js 的 outsiders）：不算这个大任务的，放在 others 里
   let out = []; if (explore) { try { out = require('./plan-link').outsiders(osDir, plan, name); } catch (e) { out = []; } }
-  const changesDir = path.join(osDir, 'changes');
   return {
     name, osDir, planFile: plan.file,
     explore: explore ? path.resolve(osDir, explore) : '',
@@ -176,10 +175,11 @@ function forSession(j) {
   if (st.current && !all.some((t) => t.changes.some((c) => c.name === st.current)) && currentAlive(j)) return null;
   const dirs = flowChanges(j);
   const hit = all.find((t) => t.changes.some((c) => dirs.includes(normKey(c.dir))));
-  if (outsideNow(all, dirs)) return null;
   if (hit) return hit;
+  if (outsideNow(all, dirs)) return null;
   const open = all.filter((t) => t.changes.some((c) => !c.archived) || !t.changes.length);
   return open.length === 1 ? open[0] : null;
+}
 /**
  * 这个会话在做的是哪个大任务都不归的 change（第 97 条）：动过、目录还在，它的文档比没做完的大任务的探索记录新。
  * 以前只剩一个没做完的大任务时一律算在做它：做的是别的变更，状态栏显示的、催着往下做的却是那个大任务的
@@ -193,7 +193,6 @@ function outsideNow(all, dirs) {
 function workingOn(j) {
   const all = tasks((j && j.cwd) || process.cwd()); const st = flowState(j); const dirs = flowChanges(j);
   return all.find((t) => t.name === st.task) || all.find((t) => t.changes.some((c) => isCurrent(st, c) || dirs.includes(normKey(c.dir)))) || null;
-}
 }
 /** 自动开没开记到大任务上：死机后 /vk-resume 接回时恢复（用户 2026-11-03 定的"接回就接着开"） */
 function noteAuto(j, on) {
@@ -318,7 +317,7 @@ function progressText(task) {
   for (const [i, c] of task.changes.entries()) {
     if (goneRow(task, i)) parts.push(c.name + (task.legacy ? ' 目录不在，跳过' : ' 还没建，后面做完了回来算'));
     else if (c.archived) parts.push(c.name + ' 已归档');
-    else if (c.total && !c.todo) parts.push(c.name + ' 任务全勾完');
+    else if (c.total && !c.todo) parts.push(c.name + ' 任务全勾完' + (c.wait ? '（还有 ' + c.wait + ' 项留给用户）' : ''));
     else if (c.total) parts.push(c.name + ' 做到 ' + c.done + '/' + c.total);
     else if (c.exists) parts.push(c.name + ' 在写需求');
     else later.push(c.name);
@@ -355,7 +354,11 @@ function reviewMark(P, dir, point) {
   const n = r.blocking === undefined ? Number(r.issues) || 0 : Number(r.blocking) || 0;
   return n ? '✗' + n : '◆';
 }
-function changeSteps(dir) {
+/**
+ * after：走到了哪一步（0 探索、1 做变更、2 自测、3 核验、4 归档）。审查那一步写 ✓ 审过、◇ 在审、✗N 有 N 条待修、● 该审了、○ 还没到、– 没审就往下走了
+ * （第 96 条：以前审过写 ◆，看着像没打勾；没审就往下走的一直是 ●）
+ */
+function changeSteps(dir, after) {
   const P = require('./flow-policy');
   const have = P.written(dir);
   const parts = []; let open = false;
@@ -373,15 +376,27 @@ function changeSteps(dir) {
   // 整个 change 的审查（第 58 条）：任务全部做完才开始。旧版按组审完的算审过
   if (groups.length) {
     const mark = reviewMark(P, dir, P.CHANGE) || (groups.every((g) => reviewMark(P, dir, g.id) === '◆') ? '◆' : '');
-    parts.push('审查' + (mark || (cur < 0 ? '●' : '○')));
+    parts.push('审查' + (mark === '◆' ? '✓' : mark || (cur >= 0 ? '○' : after >= 2 ? '–' : '●')));
   }
   return parts.join(' ');
 }
+/** 任务做完了、轮到审查了：没审过、在审、有问题待修。自动关着的，收工问过审不审、没开始审，就是用户没要审，不算 */
+function reviewDue(j, P, dir) {
+  const m = reviewMark(P, dir, P.CHANGE); if (m === '◆') return false;
+  if (m) return true;
+  // 这个会话碰它之前任务就勾完了、之后也没改过它的代码：早做完的，不会催审（和 flow-policy.js 的 oldDone 一个意思，那边要跑 git，状态栏不跑）
+  const at = (flowState(j).touchedAt || {})[normKey(dir)]; const rec = readState('change-files')[normKey(dir)];
+  if (at && !(rec && (Number(rec.at) || 0) >= at)) { try { if (fs.statSync(path.join(dir, 'tasks.md')).mtimeMs < at) return false; } catch (e) { /* 照没做完的算 */ } }
+  if (require('./session').sessionAuto(j) === true) return true;
+  return !(j && j.session_id && readState(String(j.session_id) + '-workflow-prompts')[normKey(dir) + '|' + P.CHANGE]);
+}
+/** 表外的 change 自测登记过没有（只看记录，不比代码指纹：状态栏不调 git） */
+function selfTested(dir) { try { const r = readState('change-selftest')[normKey(dir)]; return !!r && (!r.born || r.born === require('./session').changeBorn(dir)); } catch (e) { return false; } }
 const shortName = (s) => { const n = String(s); return n.length > 16 ? n.slice(0, 15) + '…' : n; };
 /**
  * 这个会话在流程里：{ steps: 步骤条, next: 下一项或等什么 }；不在流程里 null（目录里有没勾完的 change 也不显示，第 46 条）。
  * change 名后面不带它在 plan.md 里排第几、一共几个（仓库主人 2026-11-04 定的）。
- * 探索✓ │ c2-api 提案✓ 规格✓ 设计✓ 任务✓◆ 1组✓ 2组● 3组○ 审查○ │ 自测○ 核验○ 归档○（任务后面的 ◆ 是整套文档审过）
+ * 探索✓ │ c2-api 提案✓ 规格✓ 设计✓ 任务✓◆ 1组✓ 2组● 3组○ 审查○ │ 自测○ 核验○ 归档○（任务后面的 ◆ 是整套文档审过；– 是没做就往下走了）
  */
 function bar(j) {
   const S = require('./session');
@@ -414,18 +429,24 @@ function bar(j) {
     const pick = hit.find((c) => c.name === flowState(j).current) || hit[0];
     dir = pick.dir; list = hit.map((c) => ({ name: c.name }));
     const tasks = T.tasks(dir); const done = tasks.filter((x) => x.done).length;
-    ph = { phase: !tasks.length || !done ? 'plan' : done < tasks.length ? 'apply' : 'verify', change: pick.name };
+    // 任务做完以后：开着自动的先审、再自测，都过了才等核验（以前一律写成在核验，前面的审查、自测还没做）；自动关着的由用户定，直接算等核验
+    const auto = S.sessionAuto(j) === true;
+    ph = { phase: !tasks.length || !done ? 'plan' : T.automatedLeft(dir).length || reviewDue(j, P, dir) ? 'apply' : auto && !selfTested(dir) ? 'selftest' : 'verify', change: pick.name };
   }
   const name = shownName || ph.change || (list.length ? list[list.length - 1].name : '');
-  const after = { explore: 0, plan: 1, apply: 1, selftest: 2, verify: 3, archive: 4, done: 5 }[ph.phase];
+  let after = { explore: 0, plan: 1, apply: 1, selftest: 2, verify: 3, archive: 4, done: 5 }[ph.phase];
+  // 大任务的任务都勾完了、最后做的那个还等着审：还在审查这一步，不是自测
+  if (task && after === 2 && dir && T.tasks(dir).length && reviewDue(j, P, dir)) after = 1;
   const mark = (n) => (after > n ? '✓' : after === n ? '●' : '○');
+  // 自测没登记过就往下走了的（用户说不用、自己测的）：写 –，不冒充做过
+  const tested = after <= 2 || (task ? !!taskState(task).selfTest : selfTested(dir));
   // 做任务时需求改过、之后还没审过的：名字后面标出来（第 76 条：改了需求步骤条照旧全是 ✓）
   let edited = '';
   try { const at = dir ? Number((flowState(j).reqEdited || {})[normKey(dir)]) || 0 : 0; if (at && !['tasks', P.CHANGE].some((p) => (Number(P.record(dir, p).at) || 0) > at)) edited = '（需求改过）'; } catch (e) { edited = ''; }
-  let stepsOf = ''; try { stepsOf = dir || freshDir ? ' ' + changeSteps(dir || freshDir) : ''; } catch (e) { stepsOf = ''; }
+  let stepsOf = ''; try { stepsOf = dir || freshDir ? ' ' + changeSteps(dir || freshDir, after) : ''; } catch (e) { stepsOf = ''; }
   const mid = name ? shortName(name) + edited + stepsOf : '';
   // 大任务的名字放在最前面（第 81、84 条：几个 change 是一件事，看名字就知道在做哪件事）
-  const steps = (task ? shortName(task.name) + '：' : '') + [task ? '探索' + mark(0) : '', mid, '自测' + mark(2) + ' 核验' + mark(3) + ' 归档' + mark(4)].filter(Boolean).join(' │ ');
+  const steps = (task ? shortName(task.name) + '：' : '') + [task ? '探索' + mark(0) : '', mid, '自测' + (tested ? mark(2) : '–') + ' 核验' + mark(3) + ' 归档' + mark(4)].filter(Boolean).join(' │ ');
   let next = '';
   if (ph.phase === 'explore') next = '探索中';
   else if (ph.phase === 'plan' && !dir && freshDir) next = '下一步 写 ' + ph.change + ' 的需求（还没建）';
