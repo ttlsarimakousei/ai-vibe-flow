@@ -282,14 +282,15 @@ function sameInput(dir, point, saved) {
  * 两个用处：再审时说得出审过之后改了哪几个文件；分得出变了的是不是只是合进来的别人的提交。
  */
 const relOf = (dir) => { const root = path.resolve(dir, '../../..'); return (f) => path.relative(root, f).split(path.sep).join('/'); };
-function rowsOf(dir) { const rel = relOf(dir); return Object.fromEntries(changeFiles(dir).map((f) => [rel(f), String(fileRow(f).slice(1).join(':')).slice(0, 16)])); }
+function rowsOf(dir) { const rel = relOf(dir); return Object.fromEntries(changeFiles(dir).map((f) => [rel(f), W.hash(fileRow(f).slice(1).join(':')).slice(0, 16)])); }
 function inputsOf(dir, point, fp) { const r = live(dir, S.readState('review-inputs')[key(dir, point)]); return (r.sets || {})[fp] || null; }
 function saveInputs(dir, point, fp) {
   if (point !== CHANGE || !fp) return;
   try {
     if (inputsOf(dir, point, fp) || fingerprint(dir, point) !== fp) return;
-    const heads = {}; for (const root of S.projectRootsOf(dir)) if (fs.existsSync(path.join(root, '.git'))) heads[S.normKey(root)] = require('./brought-in').headOf(root);
-    const set = { rows: rowsOf(dir), heads, at: Date.now() };
+    const heads = {}; const dirty = {};
+    for (const root of S.projectRootsOf(dir)) if (fs.existsSync(path.join(root, '.git'))) { const k = S.normKey(root); const list = W.status(root).all.filter((f) => !/^(?:\.vibe|openspec)\//.test(f)); if (list.length > 2000) continue; heads[k] = require('./brought-in').headOf(root); dirty[k] = list; } // 没提交的太多就不记，之后照旧重审
+    const set = { rows: rowsOf(dir), heads, dirty, at: Date.now() };
     S.updateState('review-inputs', o => { const k = key(dir, point); const r = live(dir, o[k]); const sets = Object.assign({}, r.sets, { [fp]: set }); for (const x of Object.keys(sets).sort((a, b) => sets[b].at - sets[a].at).slice(3)) delete sets[x]; o[k] = { born: S.changeBorn(dir), at: set.at, sets }; });
   } catch (e) { if (e && e.code === 'VIBE_HOOK_BUDGET') throw e; /* 记不了：再审时说不出改了哪几个文件，照旧审 */ }
 }
@@ -302,7 +303,7 @@ function mergedOnly(dir, set) {
       const base = path.resolve(dir, '../../..'); const roots = S.projectRootsOf(dir).filter((r) => fs.existsSync(path.join(r, '.git'))).sort((a, b) => b.length - a.length);
       const by = new Map();
       for (const f of files) { const abs = path.resolve(base, f); const root = roots.find((r) => S.underDir(abs, r)); if (!root) return false; if (!by.has(root)) by.set(root, []); by.get(root).push(path.relative(root, abs).split(path.sep).join('/')); }
-      return [...by].every(([root, list]) => require('./brought-in').othersOnly(root, (set.heads || {})[S.normKey(root)], list));
+      return [...by].every(([root, list]) => require('./brought-in').othersOnly(root, (set.heads || {})[S.normKey(root)], list, (set.dirty || {})[S.normKey(root)] || []));
     } catch (e) { if (e && e.code === 'VIBE_HOOK_BUDGET') throw e; return false; }
   });
 }
@@ -465,9 +466,10 @@ function planNext(j, c) {
     const mode = S.commitModeOf(S.readConfig());
     // 项目有自己的提交规范的，"docs: 提案 xx" 只是意思，写法按项目的
     let own = ''; try { const sp = require('./commit-spec').find(root); if (sp) own = '提交信息按项目自己的提交规范 ' + sp.rel + ' 写。'; } catch (e) { own = ''; }
+    let also = ''; try { also = W.checkedGit(root, ['status', '--porcelain', '--', 'openspec/plan.md', 'openspec/explore']).trim() ? '，和改过的 openspec/plan.md、openspec/explore/ 里的探索记录' : ''; } catch (e) { if (e && e.code === 'VIBE_HOOK_BUDGET') throw e; also = ''; }
     const msg = mode === 'off' ? '' : once(j, 'plan-commit|' + c.dir, fingerprint(c.dir, 'tasks'), mode === 'ask'
       ? c.name + ' 的需求文档审过了。提交方式是"询问"：用提问框问用户是否提交 docs: 提案 ' + c.name + '（选项"提交定稿"和"先不提交"），用户说提交再提交。' + own + '这一问答完接着问开不开始实施。'
-      : c.name + ' 的需求文档审过了，提交本变更的产物一次 docs: 提案 ' + c.name + '（只 add 这个变更目录）。' + own + '然后问开不开始实施。');
+      : c.name + ' 的需求文档审过了，提交本变更的产物一次 docs: 提案 ' + c.name + '（只 add 这个变更目录' + also + '）。' + own + '然后问开不开始实施。');
     if (msg) return msg;
   }
   if (S.flowState(j).holdApply) return '';
@@ -868,4 +870,4 @@ function selfTestWords(words) {
   }
   return false;
 }
-module.exports = { firstReview, reviewWhy, saveInputs, waiveCommitted, changeScope, learnEdits, noteEdit, currentChangeDir, oncePrompt, upTo, groups, isCross, crossText, CHANGE, exploreBlocked, oldDone, written, points, reviewable, pointFiles, fingerprint, sameInput, record, passed, settled, halted, fixPending, pending, allPassed, allDone, begin, noteResult, noteFail, planNext, reviewPush, instruction, stop, actionIssue, stopIssue, explicit, testCommand };
+module.exports = { changeFiles, firstReview, reviewWhy, saveInputs, waiveCommitted, changeScope, learnEdits, noteEdit, currentChangeDir, oncePrompt, upTo, groups, isCross, crossText, CHANGE, exploreBlocked, oldDone, written, points, reviewable, pointFiles, fingerprint, sameInput, record, passed, settled, halted, fixPending, pending, allPassed, allDone, begin, noteResult, noteFail, planNext, reviewPush, instruction, stop, actionIssue, stopIssue, explicit, testCommand };

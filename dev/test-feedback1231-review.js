@@ -80,6 +80,14 @@ if (PART !== '2') {
   H.ok('连续 3 次没审成停了的：不拦，不会永远提交不了', !/先审再提交/.test(H.reasonOf(x.ask())), H.reasonOf(x.ask()));
   const y = working(h); y.tick();
   H.ok('只提交需求文档：不拦', !/先审再提交/.test(H.reasonOf(y.ask('git commit -m "docs: 打勾"'))), H.reasonOf(y.ask()));
+  // 只提交和它没关系的文件（复审 R3）
+  const n = working(h); n.edit('src/a.js', 'let a = 2;\n'); n.tick(); H.write(path.join(n.p, 'notes.txt'), 'x\n'); H.git(n.p, ['add', 'notes.txt']);
+  const only = H.hook(h, 'guard-commit', { session_id: n.j.session_id, cwd: n.p, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m "chore: 记一笔"' }, transcript_path: H.transcript(path.join(h.root, 'only.jsonl'), n.es), tool_use_id: 'only' });
+  H.ok('只提交和这个变更没关系的文件：不拦（复审 R3）', !/先审再提交/.test(H.reasonOf(only)), H.reasonOf(only));
+  // 后一个变更的文档已经写好了、当前变更换成了它：前一个没审的代码照样先审（自审）
+  const b2 = working(h); H.write(path.join(b2.p, 'openspec/plan.md'), '# 计划\n\n## 课程\n\n探索记录：explore/课程.md\n\n| 模块 | 变更名 | 状态 | 说明 |\n|---|---|---|---|\n| a | c1 | | x |\n| b | c2 | | x |\n'); H.write(path.join(b2.p, 'openspec/explore/课程.md'), '## 还没定的\n\n## 范围\n\nx\n\n## change: c1\n\nx\n\n## change: c2\n\nx\n');
+  change(b2.p, 'c2', 0, 2, { file: 'src/b.js' }); b2.edit('src/a.js', 'let a = 2;\n'); b2.tick();
+  H.ok('后一个变更已经写好：前一个刚做完没审的，提交它的代码照样先审', /先审再提交：审 c1 的代码/.test(H.reasonOf(b2.ask())), H.reasonOf(b2.ask()));
   // 第 25 条：核验期改用户报的问题，改完一处就提交一处
   const z = working(h); z.edit('src/a.js', 'let a = 2;\n'); z.tick(); pass(z.M.P, z.d); z.done(); z.say('导出空数据时报错了'); z.edit('src/a.js', 'let a = 3;\n');
   H.ok('审过之后改用户报的问题：照旧直接提交（第 25 条）', !denied(z.ask()), H.reasonOf(z.ask()));
@@ -142,6 +150,18 @@ if (PART !== '1') {
   H.ok('改完提交了也一样', !P.settled(a.d, 'change') && tryDo(() => BI.onlyMerged(a.snap), false) === false);
   const b = merged(theirs, 'test@example.com');
   H.ok('是自己在别处写的提交：照旧复审', b.m.code === 0 && !P.settled(b.d, 'change'), b.m);
+  // 冲突时整个取了对方的版本，自己审过的改动没了（复审 R1）：别人的提交比我的晚
+  const taken = (how) => {
+    const p = project(h); const d = change(p, 'c1', 2, 0); commit(p, 'docs: 提案'); H.git(p, ['branch', 'up']); R.baseline({ cwd: p, session_id: 't' }, [d]);
+    H.write(path.join(p, 'src/a.js'), 'let a = 2; // 我的\n'); pass(P, d); commit(p, 'feat: 我的'); const snap = tryDo(() => BI.snapshot(p), []); pass(P, d); const main = H.git(p, ['rev-parse', '--abbrev-ref', 'HEAD']).out.trim();
+    H.git(p, ['checkout', '-q', 'up']); H.write(path.join(p, 'src/a.js'), 'let a = 100;\n'); const late = new Date(Date.now() + 60000).toISOString();
+    require('child_process').spawnSync('git', ['-c', 'user.email=other@example.com', '-c', 'user.name=other', 'commit', '-qam', 'feat: 别人的'], { cwd: p, windowsHide: true, env: Object.assign({}, process.env, { GIT_AUTHOR_DATE: late, GIT_COMMITTER_DATE: late }) });
+    H.git(p, ['checkout', '-q', main]); for (const a of how) H.git(p, a);
+    return { a: H.read(path.join(p, 'src/a.js')), settled: P.settled(d, 'change'), tested: tryDo(() => BI.onlyMerged(snap), false) };
+  };
+  for (const [name, how] of [['merge -X theirs', [['merge', '-q', '--no-edit', '-X', 'theirs', 'up']]], ['冲突后 checkout --theirs', [['merge', '-q', 'up'], ['checkout', '--theirs', 'src/a.js'], ['add', 'src/a.js'], ['commit', '-qm', 'merge']]], ['rebase 冲突后 --skip', [['rebase', 'up'], ['rebase', '--skip']]]]) {
+    const r = taken(how); H.ok(name + '：我的改动没了，要重审、重测（复审 R1）', /100/.test(r.a || '') && !r.settled && r.tested === false, r);
+  }
   // 同一个文件两边都改了，自动合并出来的内容两边都不是
   const line = (n) => (p) => { const f = path.join(p, 'src/long.js'); H.write(f, H.read(f).replace('let l' + n + ' = 1;', 'let l' + n + ' = 9;')); };
   const c = merged(line(1), '', (p) => { line(28)(p); H.write(path.join(p, 'openspec/changes/c1/design.md'), '## Context\n\n读过 src/long.js\n'); });
