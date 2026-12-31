@@ -47,7 +47,23 @@ const WORD = /^\**`?([A-Za-z][A-Za-z-]{1,14})`?\**\s*(?:$|[（(:：].*$)/;
 // 列的是分支、例子、常用的几个（没说只许用这些）：不当名单
 const NOT_LIST = /分支|branch|示例|例子|例如|比如|举例|样例|对照|正确|错误|常用|常见|推荐|example|e\.g\.|such as|common/i;
 const OPEN_END = /等(?:等)?\s*[。；;：:）)]?\s*$|可(?:以)?自行|可(?:以)?(?:新增|扩展|自定义|增加)|不限于|and so on|\betc\b|自定义/i;
-/** 类型名单：表格的一列、一条一条列的、"类型只有 feat、fix、docs"写在一行里的，几处都有的并起来。拿不准的返回 [] */
+// 一行里写完的名单：feat、fix、docs；feat|fix|docs；feat, fix, and docs
+const SEP = '\\s*(?:[、,，/|&]\\s*(?:(?:and|or)\\b)?|(?:and|or)\\b|以及|还有|和|或|及|与)\\s*'; const ONE = '`?\\b[A-Za-z][a-z]{1,11}\\b`?';
+const LISTED = new RegExp(ONE + '(?:' + SEP + ONE + '){1,}', 'g');
+const wordsIn = (s) => s.match(/[A-Za-z]{2,12}/g).filter((x) => !/^(?:and|or)$/i.test(x));
+// 名单后面还跟着分隔符、and：没列全，不认
+const CUT = /^\s*(?:[、,，/|&]\s*(?:`?[A-Za-z]|$)|(?:and|or|plus)\b|以及|还有|和|或|及|与)/i;
+/*
+ * 列表项、表格的格子里一行写完的，要有凭据才认（复审 20270101：只靠排除词补不完，"feat、fix、refactor 必须写正文"也成了名单，合规的 docs 永远提交不了）：
+ * 前面说了是类型（"类型只能用""type:"，表格看左边那一格），不是某几种类型（"必须写正文的类型"），名单后面这句话就完了
+ */
+const TYPE_CUE = /类型|\btypes?\b|前缀|\bprefix(?:es)?\b|标识|白名单|只能用|只许用|只用|\ballowed\b|\bone of\b/i;
+const SOME_TYPES = /(?:要|需|必须|会|触发|关联|带|写|发版|算|属于|进)[^，,。；;:：]{0,20}的\s*(?:提交\s*)?(?:类型|types?)|\btypes?\s+(?:that|which|requir|need|trigger|with)|更新日志|变更日志|发布说明|版本号|触发|changelog|release\s*notes?|semver|trigger|(?:^|[\s（(，,。*])例\s*[:：]|旧的|停用|deprecated/i;
+const LIST_END = /^[`*\])）】」"'\s]*(?:(?:这|共)?\s*[\d一二三四五六七八九十]+\s*(?:个|种|类|选一)|之一|其一|其中(?:之一|一个|一种)|中(?:选)?(?:的)?(?:一个|一种|之一)|里(?:选)?(?:的)?(?:一个|一种)?|以内|范围内|内)?[`*\])）】」"'\s]*(?:$|[。；;，,.（(])/;
+const MORE = /自行|可(?:以)?(?:新增|扩展|增加)|自定义|不限于/;
+// "类型是 feat、fix、perf，要写正文"：说的是这几类怎么样；"类型只能用 feat、fix、docs，必须小写"不是
+const THEN = /^[`\s]*[，,]\s*(?:都)?(?:要|必须|需|会|才|就|则|可以)/; const STRICT = /只|仅|必须|限|固定|\bmust\b|\bonly\b|one of|allowed/i;
+/** 类型名单：表格的一列、一条一条列的、"类型只有 feat、fix、docs"写在一行里的（单独一行，或者在列表项、表格的格子里），几处都有的并起来。拿不准的返回 [] */
 function typesOf(text) {
   const lines = linesOf(text); const out = []; let heading = '';
   const add = (list) => { for (const x of list) if (!out.includes(x)) out.push(x); };
@@ -55,16 +71,48 @@ function typesOf(text) {
   const around = (a, b) => { const up = []; for (let k = a - 1; k >= 0 && up.length < 2; k--) if (lines[k].trim()) { up.push(lines[k]); if (/^#/.test(lines[k])) break; } let k = b; while (k < lines.length && !lines[k].trim()) k++; return { up: heading + '\n' + up.join('\n'), down: k < lines.length && !/^[#|]/.test(lines[k]) ? lines[k] : '' }; };
   const take = (list, a, b) => { const c = around(a, b); if (isTypes(list) && new Set(list).size === list.length && !NOT_LIST.test(c.up) && !OPEN_END.test(up1(c.up)) && !/(?:可(?:以)?自行|可(?:以)?(?:新增|扩展|自定义|增加)|不限于)/.test(c.down)) add(list); };
   const up1 = (x) => x.split('\n')[1] || '';
+  // 引出列表、表格的那一行（"类型：""示例："），不是冒号结尾的不算
+  const lead = (a) => { let k = a - 1; while (k >= 0 && !lines[k].trim()) k--; return k >= 0 && /[:：]\s*\**$/.test(lines[k]) ? lines[k] : ''; };
+  // 单独一行里写完的名单
+  const inline = (l) => {
+    for (const m of l.matchAll(LISTED)) {
+      const list = wordsIn(m[0]); const head = l.slice(0, m.index); const rest = l.slice(m.index + m[0].length);
+      // "不再单列 perf、build、ci"说的是不许用的；"feat、fix、docs 等"没列全
+      if (!isTypes(list) || /(?:不|禁止|勿|别|去掉|废弃|no\b|not\b)[^，,。；;]{0,10}$/i.test(head) || NOT_LIST.test(heading + head) || CUT.test(rest) || /\b(?:and|or)`?$/i.test(m[0]) || /^\s*(?:等|之类|\.{2,}|…|etc)/i.test(rest)) continue;
+      add(list);
+    }
+  };
+  // 列表项、表格的格子里写完的：near 是引出它的话（它自己前面没写字的时候看），all 是标题、表头这些。返回认下来的词，不认返回 []
+  const inside = (l, near, all) => {
+    const out1 = [];
+    for (const m of l.matchAll(LISTED)) {
+      const head = l.slice(0, m.index).replace(/^\s*(?:[-*+]|\d+[.、)])\s+(?:\[[ xX]\]\s*)?/, ''); const rest = l.slice(m.index + m[0].length); const own = head.replace(/[`*（(\[【<"“\s]+/g, ' ').trim(); const cue = (own || near).split(/[。；;]/).filter((x) => x.trim()).pop() || '';
+      if (!TYPE_CUE.test(cue) || SOME_TYPES.test(cue + ' ' + rest.split(/[。；;]/)[0]) || NOT_LIST.test(all + near + head) || SOME_TYPES.test(all) || /(?:不|禁止|勿|别|去掉|废弃|no\b|not\b)[^，,。；;]{0,10}$/i.test(head) || CUT.test(rest) || !LIST_END.test(rest) || MORE.test(rest) || (THEN.test(rest) && !STRICT.test(cue))) continue;
+      out1.push(...wordsIn(m[0]));
+    }
+    return out1;
+  };
+  // 几条、几行里的并起来再看是不是类型名单："- 功能类型：feat、fix、perf"和"- 其他类型：docs、chore"
+  // 有一条说了是类型、后面跟着英文，却没认下来（"其他类型：docs、chore 等""其他类型：docs"）：名单不全，整块都不认
+  const together = (items) => {
+    if (items.some((x) => !x.got.length && /(?:类型|\btypes?)[`*\s]*(?:只能是|是|为|有)?[`*\s]*[:：][`*\s]*[A-Za-z]/i.test(x.s) && !NOT_LIST.test(x.s) && !SOME_TYPES.test(x.s))) return;
+    const u = [...new Set(items.flatMap((x) => x.got))]; if (isTypes(u)) add(u);
+  };
+  // 名单写到行尾没写完、下一行接着的，拼成一行
+  const joined = (n, end, ok) => { let s = lines[n]; while (/[、,，/|&]\s*$/.test(s) && n + 1 < end && ok(lines[n + 1]) && s.length < 2000) s = s.trimEnd() + ' ' + lines[++n].trim(); return { s, n }; };
+  const BULLET = /^\s*(?:[-*+]|\d+[.、)])\s+/;
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     if (/^#{1,6}\s/.test(l)) { heading = l; continue; }
     if (/^\s*\|/.test(l)) {
       let e = i; while (e < lines.length && /^\s*\|/.test(lines[e])) e++;
-      const rows = lines.slice(i, e).map((x) => x.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim()));
+      const rows = lines.slice(i, e).map((x) => x.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, '|').trim()));
       // 表头写了"类型"的那一列，没有就第一列
       const col = Math.max(0, rows[0].findIndex((c) => /类型|type|前缀|prefix|标识/i.test(c)));
       const list = rows.map((r) => (WORD.exec(r[col] || '') || [])[1]).filter((x) => x && !/^type$/i.test(x));
-      if (!/分支|branch|示例|example/i.test(rows[0].join(' '))) take(list, i, e);
+      const had = out.length; if (!/分支|branch|示例|example/i.test(rows[0].join(' '))) take(list, i, e);
+      // 没有哪一列是名单：看有没有哪一格里写完的（"| 类型 | feat、fix、docs |"）
+      if (out.length === had) together(rows.map((r) => ({ s: r.slice(0, 2).join('：'), got: r.flatMap((c, n) => inside(c, r.slice(0, n).join(' '), [heading, lead(i), rows[0][n] || ''].join('\n') + '\n')) })));
       i = e - 1; continue;
     }
     if (/^\s*(?:[-*+]|\d+[.、)])\s+/.test(l)) {
@@ -72,14 +120,17 @@ function typesOf(text) {
       for (; e < lines.length; e++) { const m = /^\s*(?:[-*+]|\d+[.、)])\s+(.*)$/.exec(lines[e]); if (!m) { if (/^\s+\S/.test(lines[e])) continue; break; }
         // 名字后面是冒号、括号、破折号、中文说明，或者什么都没有；"- build the project"不是
         const w = WORD.exec(m[1]) || /^\**`([A-Za-z][A-Za-z-]{1,14})`\**\s/.exec(m[1]) || /^\**([A-Za-z][A-Za-z-]{1,14})\**\s*(?:[-—–=]+>?\s|\s[\u4e00-\u9fa5])/.exec(m[1]); if (w) list.push(w[1]); }
-      take(list, i, e); i = e - 1; continue;
+      // 一条一条列的不是名单：看有没有哪一条里写完的（"- 类型只能用 feat、fix、docs"，以前认不出，退回套件的 7 个类型，2027-01-01）
+      const had = out.length; take(list, i, e);
+      if (out.length === had) {
+        const items = []; for (let n = i; n < e; n++) { const at = n; const x = joined(n, e, (y) => !BULLET.test(y)); n = x.n; items.push({ s: x.s, near: BULLET.test(x.s) ? lead(i) : lead(at) }); }
+        // 前面没写字、只列了几个词的有好几条："类型：- feat、fix - docs、chore"，每一条都只有词才认
+        const bare = items.filter((x) => BULLET.test(x.s)); const pure = bare.every((x) => /^[`A-Za-z、,，/|&\s]+$/.test(x.s.replace(BULLET, '')));
+        together(items.map((x) => ({ s: x.s, got: bare.length > 1 && !pure && /^[`\s]*[A-Za-z]+`?\s*[、,，/|&]/.test(x.s.replace(BULLET, '')) ? [] : inside(x.s, x.near, heading + '\n' + lead(i) + '\n') })));
+      }
+      i = e - 1; continue;
     }
-    for (const m of l.matchAll(/`?\b[A-Za-z][a-z]{1,11}\b`?(?:\s*(?:[、,，/|]|和|或|以及)\s*`?\b[A-Za-z][a-z]{1,11}\b`?){2,}/g)) {
-      const list = m[0].match(/[A-Za-z]{2,12}/g); const head = l.slice(0, m.index); const rest = l.slice(m.index + m[0].length);
-      // "不再单列 perf、build、ci"说的是不许用的；"feat、fix、docs 等"没列全
-      if (!isTypes(list) || /(?:不|禁止|勿|别|去掉|废弃|no\b|not\b)[^，,。；;]{0,10}$/i.test(head) || NOT_LIST.test(heading + head) || /^\s*(?:等|之类|\.{2,}|…|etc)/i.test(rest)) continue;
-      add(list);
-    }
+    const x = joined(i, lines.length, (y) => /^\s*`?[A-Za-z]/.test(y)); i = x.n; inline(x.s);
   }
   return out;
 }
@@ -106,6 +157,30 @@ function maxOf(text) {
 /** 明说了不许写 scope 的才算："不强制写 scope""没有 scope 时省略括号"不是 */
 function noScopeOf(text) {
   return linesOf(text).some((l) => !/强制|必须|必填|时|if\b|when\b/i.test(l) && /(?:不写|不要写?|不带|不使用|不允许(?:写|使用|出现)?|不得(?:写|使用|出现)?|禁止(?:写|使用|出现)?|禁用)\s*`?scope\b|(?:do not|don't|never|must not)\s+(?:use|include|add|write)\s+(?:an?\s+)?`?scope\b/i.test(l));
+}
+
+const REBASE = /rebase|变基/i; const RB = '(?:git\\s+)?(?:pull\\s+--)?(?:rebas|变基)'; const MG = '(?:git\\s+)?(?:merge|合并)';
+const NEVER = new RegExp('禁止|严禁|禁用|杜绝|避免|不(?:要|得|能|可|许|允许|准|用|应|建议|推荐|再|必|需|做)|不\\s*' + RB + '|不是\\s*(?:用\\s*)?' + RB + '|(?:代替|替代|取代)\\s*' + RB + '|无[需须]|没(?:有)?必要|勿|别(?!的|人|处|名)|\\bnot\\b|n[\'’]t\\b|\\bnever\\b|\\bavoid|\\bforbid|\\bprohibit|\\bwithout\\b|\\bno\\s+' + RB
+  // 两样都行、更愿意用合并：拿不准，用合并
+  + '|(?:instead\\s+of|over|rather\\s+than)\\s+(?:a\\s+)?' + RB + '|' + MG + '\\s*(?:或者?|/|\\bor\\b)\\s*' + RB + '|' + RB + '(?:e|ing)?\\s*(?:或者?|/|\\bor\\b)\\s*' + MG, 'i');
+const DO = /用|先|前|走|执行|统一|改成|采用|保持|必须|需要|要求|默认|方式|\bpull\b|\buse\b|\busing\b|\bprefer\b|\brun\b|\balways\b|\bmust\b|\bbefore\b|\bgit\s+rebase\b/i;
+/**
+ * 这份规范是不是让落后时用变基。写着"禁止 rebase""不要变基"的以前也算写了变基，叫它做了规范不许做的事（2027-01-01）。
+ * 说变基的那半句没有否定、又明说了用它的才算（"不要用 merge，统一用 rebase""推送前先 git pull --rebase"），只是提到的（"rebase 会改写历史"）不算；
+ * 标题、引出列表和代码块的那一行带否定的，下面几条都不算。拿不准的返回 false，用合并：合并不动已有的提交
+ */
+function wantsRebase(text) {
+  let heading = ''; let lead = '';
+  // "避免合并提交"否定的是合并，不是变基
+  const no = (s) => NEVER.test(s) && !/(?:合并提交|merge\s*commits?)/i.test(s);
+  return linesOf(text).some((l) => {
+    if (/^#{1,6}\s/.test(l)) { heading = l; lead = ''; }
+    const below = /^\s*(?:[-*+]\s|\d+[.、)]|```|\||(?:git|\$)\s)|^\s{2,}\S/.test(l);
+    const yes = REBASE.test(l) && !no(heading) && !(below && no(lead))
+      && l.split(/[。；;]|\.\s/).some((s) => s.split(/[，,（）()]/).some((x) => REBASE.test(x) && !NEVER.test(x) && DO.test(x)) && !/^[^，,（(]*(?:禁止|严禁|never|do not|don['’]t|不要|不得|不许|不能)[^，,（(]*[，,]\s*(?:or\s+)?(?:git\s+)?rebase/i.test(s));
+    if (!below && l.trim()) lead = l.split(/[。；;]/).filter((x) => x.trim()).pop() || '';
+    return yes;
+  });
 }
 
 /** 一份规范里能查的几样 */
@@ -257,12 +332,36 @@ function hint(spec) {
   return '这个项目有自己的提交规范：' + nameOf(spec) + '。提交信息的类型、格式、正文、页脚，推送前要做的（比如先拉再推），都按它，和套件的说法不一样的以它为准；没读过先读：' + spec.file
     + '。什么时候提交、只 add 自己改的、推送要用户开口，照旧按套件的。';
 }
+/**
+ * 一次工具调用碰的是不是这份规范。只比文件名的话，读过 a 仓库的 CONTRIBUTING.md，b 仓库的也算读过（2027-01-01），所以按完整路径比。
+ * 命令里的相对路径照当时的目录、命令里 cd 和 -C 到的目录去接；接出来是另一个真有的文件才算没碰它，接不出来的（写在变量里）算碰过，不多拦一次
+ */
+function touches(c, spec, cwd) {
+  const i = c.input || {}; const base = path.basename(spec.file).toLowerCase(); const shell = /^(?:Bash|PowerShell)$/.test(c.name);
+  // Grep 的 glob 里点了名的，接在它搜的目录后面
+  const file = shell ? '' : i.file_path || (i.glob && !/[*?{]/.test(i.glob) ? path.join(i.path || '.', i.glob) : i.path) || ''; const cmd = shell ? String(i.command || '') : '';
+  if (!(shell ? cmd : String(file)).toLowerCase().includes(base)) return false;
+  const S = require('./session'); const { local } = require('./shell-words'); const want = S.normKey(spec.file); const here = cwd || spec.root;
+  const at = (p, dirs) => { const all = dirs.map((d) => path.resolve(d, local(p))); return all.some((f) => S.normKey(f) === want) || !all.some((f) => fs.existsSync(f)); };
+  if (!shell) return path.basename(String(file).replace(/\\/g, '/')).toLowerCase() === base && at(String(file), [here]);
+  // 命令里写到它的地方：往回找到词的开头；在引号里的再从引号算一遍（路径里有空格）。只往回看 400 个字，长命令（heredoc、base64）里用正则去配会卡上十几秒（复审 20270101）
+  const low = cmd.toLowerCase(); const named = [];
+  for (let k = low.indexOf(base), n = 0; k >= 0 && n < 50; k = low.indexOf(base, k + base.length), n++) {
+    const end = k + base.length; const back = cmd.slice(Math.max(0, k - 400), k); named.push(/[^\s"'`;|&<>()=,]*$/.exec(back.slice(-300))[0] + cmd.slice(k, end));
+    const q = cmd[end]; if (q === '"' || q === "'") { const o = back.lastIndexOf(q); if (o >= 0 && !back.slice(o).includes('\n')) named.push(back.slice(o + 1) + cmd.slice(k, end)); }
+  }
+  let cd = here; const dirs = [here];
+  for (const m of cmd.matchAll(/(?:^|[\s;&|(])(?:cd|pushd|Set-Location|sl|-C)\s+(?:(?:-(?:Literal)?Path|\/d)\s+)?(?:"([^"\n]{1,400})"|'([^'\n]{1,400})'|([^\s"';&|()]{1,400}))/gi)) { const to = local(m[1] || m[2] || m[3]); dirs.push(path.resolve(here, to), cd = path.resolve(cd, to)); if (dirs.length > 40) break; }
+  // git show HEAD:docs/x.md：冒号前面的是版本，不是盘符
+  const got = named.map((p) => p.replace(/^[^:/\\]{2,}:/, '')); const exact = (p) => dirs.some((d) => S.normKey(path.resolve(d, local(p))) === want);
+  return got.some(exact) || (!got.some((p) => dirs.some((d) => fs.existsSync(path.resolve(d, local(p))))) && got.length > 0);
+}
 /** 这个会话读过它没有：每次都带着的（CLAUDE.md、.claude/rules）算读过；别的看有没有工具读过这个文件 */
 function known(spec, entries) {
   if (/(?:^|\/)(?:CLAUDE\.md|\.claude\/rules\/[^/]+)$/i.test(spec.rel)) return true;
   if (/^AGENTS\.md$/i.test(spec.rel) && /@AGENTS\.md/i.test(read(path.join(spec.root, 'CLAUDE.md')))) return true;
-  const S = require('./session'); const base = path.basename(spec.file).toLowerCase();
-  try { return S.toolCalls(entries, 0).some((c) => /^(?:Read|Edit|Write|MultiEdit|Bash|PowerShell|Grep)$/.test(c.name) && JSON.stringify(c.input || {}).toLowerCase().includes(base)); } catch (e) { return true; }
+  const S = require('./session');
+  try { return S.toolCalls(entries, 0).some((c) => /^(?:Read|Edit|Write|MultiEdit|Bash|PowerShell|Grep)$/.test(c.name) && touches(c, spec, (entries[c.i] || {}).cwd)); } catch (e) { return true; }
 }
 /** 这个会话第一次说到这份规范：记下来，返回 true；说过了返回 false */
 function firstTime(spec, j) {
@@ -282,4 +381,4 @@ function findAll(dir) {
   for (const d of [dir].concat(S.isShell(dir) ? S.nestedRepos(dir).slice(0, 8) : [])) { const s = find(d); if (s && !out.some((x) => x.file === s.file)) out.push(s); }
   return out;
 }
-module.exports = { find, findAll, check, wrong, hint, known, firstTime, readFirst, rulesOf, typesOf, sectionOf };
+module.exports = { find, findAll, check, wrong, hint, known, firstTime, readFirst, rulesOf, typesOf, sectionOf, wantsRebase };

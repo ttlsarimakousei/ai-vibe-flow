@@ -3,6 +3,7 @@
  * 项目自己的提交规范优先（仓库主人 2026-12-29 定的，lib/commit-spec.js，docs/feedback-20261229-3.md）。
  *   认：专门的文档、commitlint 配置、CONTRIBUTING / AGENTS 里的一节、项目说明里点名的、壳子里的；不是讲 git 提交的不认
  *   查：类型名单、scope、摘要字数、句号，认不出的不查；没有项目规范的照旧按套件的
+ *   列表项、表格格子里一行写完的名单也认；写着不许变基的不算写了变基；读过别的仓库同名的规范不算读过（2027-01-01，对比审查时查出的）
  *   整条钩子：第一次提交前没读过的拦一次叫它读；commit.js 一样查；说了提交、收工催提交时把那份规范指给它；溯源认正文里的"源自"
  * 用法：node dev/test-commit-spec.js [旧版的 vibe-kit 目录]（给了就拿旧版跑，看哪些项不过）
  */
@@ -94,7 +95,39 @@ H.section('从规范里认出能查的几样');
     // 复审 1、2：拿不准的不当名单
     ['分支列表不算', '## 分支\n\n- feature：新功能\n- hotfix：紧急\n- release：发版', ''], ['分支写在一行里的不算，后面的类型照认', '分支分为 feature/hotfix/release。\n类型：feat|fix|docs|chore', 'feat,fix,docs,chore'], ['例子不算', '示例：\n\n- feat: 新增登录\n- fix: 修复超时\n- docs: 补说明', ''], ['没列全的不算', '类型有 feat、fix、docs 等。', ''],
     ['命令清单不算', '- build the project\n- test your change\n- merge the latest main', ''], ['类型在表的第二列', '| 说明 | 类型 |\n|---|---|\n| 新功能 | feat |\n| 修 bug | fix |\n| 用例 | test |', 'feat,fix,test'], ['裸列表', '类型：\n- feat\n- fix\n- ui', 'feat,fix,ui'],
+    // 2027-01-01：列表项、表格的格子里一行写完的。以前认不出，退回套件的 7 个类型，照项目规范写的 perf 被拦
+    ['列表项里一行写完的', '## 提交信息\n\n- 类型只能用 feat、fix、docs、perf\n- 摘要不超过 50 字', 'feat,fix,docs,perf'], ['带编号、反引号、斜杠的', '1. type: `feat` / `fix` / `docs` / `perf`\n2. 摘要用中文', 'feat,fix,docs,perf'], ['上面一行是格式示例，不妨碍', '格式示例：`feat: 新增`\n\n- 类型只能用 feat、fix、docs、perf', 'feat,fix,docs,perf'],
+    ['表格的一格里', '| 项 | 要求 | 例子 |\n|---|---|---|\n| type | feat、fix、docs、perf | feat: 新增 |\n| 摘要 | 50 字以内 | |', 'feat,fix,docs,perf'], ['列表项：示例下面的不算', '示例：\n\n- feat、fix、docs', ''], ['列表项："例："的不算', '- 例：feat、fix、docs', ''], ['列表项：说哪几类进更新日志的不算', '- 会进更新日志的只有 feat、fix、perf', ''],
+    // 复审 20270101：要有凭据才认。说哪几类怎么样的认成了名单，合规的 docs 永远提交不了；没认全的一样
+    ['列表和表格，feat、fix、refactor 必须写正文', '- feat、fix、refactor 必须写正文\n- 格式是 type: 内容', ''], ['列表和表格，从 main 拉 feature/fix/hotfix 分支', '- 从 main 拉 feature/fix/hotfix 分支', ''], ['列表和表格，只有哪几类可以带 BREAKING CHANGE', '- 只有 feat、fix、perf 可以带 BREAKING CHANGE', ''], ['列表和表格，appear in the CHANGELOG', '- feat、fix、perf appear in the CHANGELOG', ''], ['列表和表格，旧的前缀已停用', '- 旧的 feature、fix、hotfix 前缀已停用', ''], ['列表和表格，必须写正文的类型', '- 必须写正文的类型：feat、fix、refactor', ''], ['列表和表格，类型是这几个，要写正文', '- 类型是 feat、fix、perf，要写正文', ''], ['列表和表格，次版本发哪几类', '按类型决定版本：\n\n- 次版本：feat、fix、perf', ''], ['列表和表格，表格左边不是类型', '| Section | Types |\n|---|---|\n| Features | feat, fix, perf |', ''], ['列表和表格，表格：必须写正文的几类', '| 规则 | 说明 |\n|---|---|\n| 必须写正文 | feat、fix、refactor |', ''], ['列表和表格，后面写着"之一，不得新增"', '- type 必须是 feat、fix、docs、perf 之一，不得新增', 'feat,fix,docs,perf'], ['列表和表格，同一条里前面还有别的话', '- 提交信息：`类型: 内容`，简短。类型只有 `feat`、`fix`、`docs`、`perf`。例：`feat: 状态栏`', 'feat,fix,docs,perf'], ['列表和表格，分两条写的并起来', '- 功能类型：feat、fix、perf\n- 其他类型：docs、chore、test', 'feat,fix,perf,docs,chore,test'], ['列表和表格，下一行接着写的', '- 类型：feat、fix、docs、style、\n  refactor、perf、test', 'feat,fix,docs,style,refactor,perf,test'], ['列表和表格，英文的 and 不当类型', '- Allowed types: `feat`, `fix`, `docs`, and `chore`', 'feat,fix,docs,chore'], ['列表和表格，单独一行、带 and 的', 'Types: `feat`, `fix`, `docs`, and `chore`', 'feat,fix,docs,chore'], ['列表和表格，表格里转义的竖线', '| 类型 | feat\\|fix\\|docs\\|perf |', 'feat,fix,docs,perf'],
+    ['列表和表格，有一条没列全：整块不认', '- 功能类型：feat、fix、perf\n- 其他类型：docs、chore 等', ''], ['列表和表格，另一条只写了一个：整块不认', '- 功能类型：feat、fix、perf\n- 其他类型：docs', ''], ['列表和表格，表格分两行写的并起来', '| 功能类型 | feat、fix、perf |\n| 其他类型 | docs、chore |', 'feat,fix,perf,docs,chore'], ['列表和表格，别的条目里举了例子，不妨碍', '- 类型只能用 feat、fix、docs、perf\n- 例：\`feat: add login\`', 'feat,fix,docs,perf'],
+    ['列表项：没列全、能扩展的不算', '- 类型：feat、fix、docs 等\n- 前端：feat、fix、ui，可以自行扩展', ''], ['列表项：分支名不算', '- 分支名用 feature/xx、fix/xx、docs/xx', ''], ['表格：版本号对照不算', '| 版本号 | 类型 |\n|---|---|\n| minor | feat、fix、perf |', ''], ['一条一条列全了的，不掺进别的条目里的', '- `feat`: 新功能\n- `fix`: 修\n- `docs`: 文档\n- 进更新日志：feat、fix、perf', 'feat,fix,docs'],
   ]) H.ok('类型名单，' + name + '：' + (want || '认不出'), String(call('typesOf', text)) === want, call('typesOf', text));
+}
+
+H.section('规范让不让变基：写着不许的不算（2027-01-01）');
+{
+  const w = (t) => (C && C.wantsRebase ? C.wantsRebase(t) : /rebase|变基/i.test(t)); // 旧版没有这个函数，见到这个词就算
+  for (const [t, want] of [['推送前先 `git pull --rebase`。', true], ['落后时执行：\n\n```\ngit pull --rebase origin dev\n```', true], ['不要用 merge，统一用 rebase。', true], ['推送前先变基（不要用 merge commit）', true], ['不能直接 push，要先 rebase 再推。', true], ['Use rebase instead of merge.', true],
+    ['## 禁止\n\n- push -f\n\n## 推送\n\n- 先 `git fetch`，再 `git rebase origin/dev`', true], ['禁止对已推送的提交 rebase。未推送的提交先 rebase 再推。', true],
+    ['禁止使用 git rebase，统一用 merge。', false], ['已推送的提交不要变基。', false], ['rebase 是不允许的', false], ['## 禁止事项\n\n- git rebase\n- git push --force', false], ['不要这样做：\n\n```\ngit pull --rebase\n```', false], ['| 操作 | 要求 |\n|---|---|\n| rebase | 禁止 |', false], ['Never rebase public branches.', false], ['Do not amend, rebase, or force push.', false], ['无需变基，直接合并。', false],
+    // 复审 20270101：只是提到、更愿意用合并的，拿不准，用合并
+    ['使用 merge 而不是 rebase', false], ['Prefer merge over rebase', false], ['rebase 会改写历史，团队统一用 merge', false], ['如果你不熟悉 rebase，就用 merge', false], ['**禁止**\n\n- rebase\n- push -f', false], ['可以用 merge 或 rebase', false], ['用 rebase 而不是 merge', true], ['## 避免合并提交\n\ngit pull --rebase', true],
+  ]) H.ok((want ? '算' : '不算') + '："' + t.replace(/\n+/g, ' ⏎ ') + '"', w(t) === want);
+}
+
+H.section('读没读过那份规范：按完整路径认，不只比文件名（2027-01-01）');
+{
+  const ws = path.join(h0.work, 'ws'); for (const r of ['a', 'b']) H.write(path.join(ws, r, 'CONTRIBUTING.md'), 'x\n'); const f = (r) => path.join(ws, r, 'CONTRIBUTING.md');
+  const spec = { rel: 'CONTRIBUTING.md', file: f('b'), root: path.join(ws, 'b') }; const by = (name, input, cwd) => [{ type: 'assistant', cwd, timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 't', name, input }] } }];
+  for (const [name, es, want] of [
+    ['Read 了 b 仓库的', by('Read', { file_path: f('b') }, ws), true], ['Read 了 a 仓库的', by('Read', { file_path: f('a') }, ws), false], ['在 b 里 cat', by('Bash', { command: 'cat CONTRIBUTING.md' }, path.join(ws, 'b')), true], ['在 a 里 cat', by('Bash', { command: 'cat CONTRIBUTING.md' }, path.join(ws, 'a')), false],
+    ['cd b 再 cat', by('Bash', { command: 'cd b && cat CONTRIBUTING.md | head -50' }, ws), true], ['git -C a show', by('Bash', { command: 'git -C a show HEAD:CONTRIBUTING.md' }, ws), false], ['git -C b show', by('Bash', { command: 'git -C b show HEAD:CONTRIBUTING.md' }, ws), true], ['PowerShell 读 b 的', by('PowerShell', { command: 'Get-Content .\\b\\CONTRIBUTING.md' }, ws), true],
+    ['/c/… 的写法', by('Bash', { command: 'cat "' + fwd(f('b')).replace(/^([A-Za-z]):/, (m, d) => '/' + d.toLowerCase()) + '"' }, ws), true], ['目录写在变量里，算不出来：算读过，不多拦', by('Bash', { command: 'cat "$D/CONTRIBUTING.md"' }, ws), true], ['PowerShell 用 -LiteralPath 进到 a', by('PowerShell', { command: "Set-Location -LiteralPath '" + path.join(ws, 'a') + "'; gc CONTRIBUTING.md" }, ws), false], ['Grep 的 glob 点了 b 的', by('Grep', { pattern: 'x', path: path.join(ws, 'b'), glob: 'CONTRIBUTING.md' }, ws), true],
+    ['写别的文件时内容里提到', by('Write', { file_path: path.join(ws, 'x.md'), content: '见 CONTRIBUTING.md' }, ws), false],
+  ]) H.ok(name + '：' + (want ? '算读过' : '不算'), call('known', spec, es) === want);
+  // 复审 20270101：命令里有一长串不带空格的（base64、压过的 JSON），用正则去配要十几秒，钩子会超时
+  const t1 = Date.now(); call('known', spec, by('Bash', { command: 'cat a/CONTRIBUTING.md; echo ' + 'A'.repeat(60000) }, ws)); H.ok('命令里有 6 万字的长串：不卡', Date.now() - t1 < 500, Date.now() - t1);
 }
 
 H.section('提交信息合不合项目的规范');
@@ -154,6 +187,9 @@ H.section('整条钩子：按项目的查，第一次提交前先读，没有项
   H.ok('带正文、页脚的放行', !denied(s2.bash('git add src/A.java && git commit -m "feat: 新增字段" -m "库表多一列，旧数据填 0。" -m "Refs: #123"')));
   H.ok('git add -A 照旧拦：项目规范放不开它', denied(s2.bash('git add -A && git commit -m "feat: 新增字段"')));
   const s3 = session(p, '改一下 A'); const r3 = H.reasonOf(s3.bash(cm('feat: 新增字段'))); H.ok('没说提交照旧拦，先说许可的事，不先叫它读规范（复审 13）', /提交方式是"关"/.test(r3) && !/先读这个项目/.test(r3), r3);
+  { const inl = project({ 'CLAUDE.md': '# 说明\n\n## 提交规范\n\n- 类型只能用 feat、fix、docs、perf\n- 摘要用中文\n' }); const si = session(inl, '提交'); H.ok('类型写在列表项的一行里：perf 放行，名单外的拦下、说清只能用哪几个', !denied(si.bash(cm('perf: 减少一次查询'))) && /只能是 feat \/ fix \/ docs \/ perf/.test(H.reasonOf(si.bash(cm('chore: 清理')))), H.reasonOf(si.bash(cm('perf: 减少一次查询'))));
+    const [ra, rb] = ['a', 'b'].map(() => project({ 'CONTRIBUTING.md': '## 提交规范\n\n- `feat`: 新功能\n- `fix`: 修 bug\n- `docs`: 文档\n' })); const other = H.reasonOf(session(rb, '提交', path.join(ra, 'CONTRIBUTING.md')).bash(cm('feat: 新增字段')));
+    H.ok('只读过另一个仓库的 CONTRIBUTING.md：照样叫它先读这个仓库的', /先读这个项目的提交规范/.test(other) && other.includes(path.basename(rb)), other); H.ok('读过这个仓库的：不叫', !denied(session(rb, '提交', path.join(rb, 'CONTRIBUTING.md')).bash(cm('feat: 新增字段')))); }
   const s0 = session(p, '提交'); const w0 = H.reasonOf(s0.bash(cm('release: 1.0'))); H.ok('没读过、写得又不对：一次说完（叫它读），改对了不再拦', /不符合这个项目的提交规范/.test(w0) && /没读过先读/.test(w0) && !denied(s0.bash(cm('feat: 新增字段'))), w0);
   const psh = session(p, '推送').say(); H.ok('说"推送"：先照项目规范拉，再推，一句话里不打架（复审 15）', /写了推送前要先拉、先变基的照做，然后直接 git push/.test(psh), psh.slice(0, 600));
   const say = session(p, '提交').say(); H.ok('说"提交"：开口就把那份规范指给它', /提交规范\] 这个项目有自己的提交规范：docs\/提交规范\.md/.test(say), say.slice(0, 500)); H.ok('读过的不再说', !/这个项目有自己的提交规范/.test(session(p, '提交', doc).say()));
