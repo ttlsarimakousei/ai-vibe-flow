@@ -64,8 +64,8 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 | `session-*.js` | session.js 拆出来的 11 块（2026-11-01）：state 状态文件和流水账（最底层）、transcript 会话记录、config 配置和会话自动开关、flow 流程状态、voice 用户的话和许可、out 钩子输出和 cli、projects 壳子和变更目录、proposal 提案门槛、plan 大需求计划、review 审查记录、kitfiles 套件文件保护和约定变化提示。session.js 只剩出口，导出的名字和以前一样，别的文件照旧 `require('./session')` |
 | `shell-words.js` | 拆命令（2026-11-01 从 guard-commit 拆出）：按 Bash / PowerShell 的规则拆组、段、词，认命令名、解开包着的命令 |
 | `guard-git.js`、`guard-kit.js`、`guard-process.js`、`guard-archive.js` | guard-commit 的各类检查（2026-11-01 拆出）：git 提交推送和提交方式；读令牌；起服务、过程文件、串 cd；归档门槛。guard-commit 只留调度 |
-| `commit-pull.js` | 每次提交前先拉代码（2026-12-29）：看 `.git/FETCH_HEAD` 新不新、空不空，再数 `HEAD...@{u}` 落后几笔；钩子自己不连远端，没取过的叫它 `git fetch`，落后的叫它合并，都要单独跑。和没提交的改动撞上了，用户开过口才放行（`<会话>-commit-pull`） |
-| `commit-spec.js` | 项目自己的提交规范（2026-12-29）：`find` 从提交的那个仓库往上找（项目说明点名、专门的文档、commitlint、别的文档里的一节），`check` 查第一行（类型、scope、字数、句号，认不出的不查），`readFirst` 第一次提交前没读过的拦一次。`guard-git.formatIssue` 先用它，没有才按套件的格式；`commit.js`、收工催提交、开口说提交或推送、`planNext` 都用同一份 |
+| `commit-pull.js` | 每次提交前先拉代码（2026-12-29）：看 `.git/FETCH_HEAD` 新不新、空不空，再数 `HEAD...@{u}` 落后几笔；钩子自己不连远端，没取过的叫它 `git fetch`，落后的叫它合并，都要单独跑。和没提交的改动撞上了，用户开过口才放行（`<会话>-commit-pull`），说"我自己处理"的先不提交（`userOwns`）；要真的合并、暂存区又有东西的，先叫它取消暂存 |
+| `commit-spec.js` | 项目自己的提交规范（2026-12-29）：`find` 从提交的那个仓库往上找（项目说明点名、专门的文档、commitlint、别的文档里的一节），`check` 查第一行（类型、scope、字数、句号，认不出的不查），`readFirst` 第一次提交前没读过的拦一次（`known` 按完整路径认读没读过），`wantsRebase` 看规范让不让变基，拿不准的算不让。`guard-git.formatIssue` 先用它，没有才按套件的格式；`commit.js`、收工催提交、开口说提交或推送、`planNext` 都用同一份 |
 | `drivers.js`、`toolstats.js` | 多版本驱动登记、默认和单版删除；查库、查 redis 的匿名类别计数 |
 | `perf.js` | 耗时异常（2026-10-31，问题表第 20 条）：devserver 每次起服务按"项目 + 命令"记分段耗时，比本机基线（最近几次的中位数）慢一倍以上且多 60 秒以上、或它自己的检查超过 20 秒，记一条问题反馈并按开关 `perfReport` 上报（只带秒数、分段、原因类别）；基线和上报记录在 `perf-baseline.json`、`perf-report.json`（GLOBAL_STATE），每天最多报 3 条、同一个 24 小时一次 |
 | `gitlab.js`、`updater.js`、`issues.js` | 内网 GitLab：自动更新、问题上报、导出议题、使用情况上报 |
