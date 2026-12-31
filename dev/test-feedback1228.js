@@ -69,7 +69,7 @@ try {
     H.ok('八个命令都在，正文和对应的技能一样', r.code === 0 && off.length === 0, [off, r.out.slice(-600)]);
     H.ok('命令列表里的说明是中文', Object.keys(pairs).every((c) => /^description: ".*[\u4e00-\u9fa5]/m.test(cmd(c))), Object.keys(pairs).map((c) => (cmd(c).match(/^description:.*$/m) || [])[0]));
     H.ok('探索、写需求前面有套件的规矩，命令和技能都有', [cmd('explore'), skill('openspec-explore'), cmd('propose'), skill('openspec-propose')].every((t) => /^---\n[\s\S]*?\n---\n\n> \*\*vibe-kit 的规矩/.test(t)));
-    const refs = (cmd('explore').match(/[^\s`(]*references\/[\w.-]+\.md/g) || []);
+    const refs = Object.keys(pairs).flatMap((n) => cmd(n).match(/[^\s`(]*references\/[\w.-]+\.md/g) || []); // 2.5.0 起多数技能都带 references/
     H.ok('命令里的参考文件写全路径，文件都在', refs.length > 0 && refs.every((p) => path.isAbsolute(p) && fs.existsSync(p)), refs);
     H.ok('规矩冲着的那两句还在原文里（决定留在对话里、写文件前先问）', /Track decisions in the conversation, not in files/.test(skill('openspec-explore')) && /Before creating a change or writing any files/.test(skill('openspec-explore')));
     H.ok('总入口技能不装（流程的门认具体的技能）', !fs.existsSync(path.join(h.cfg, 'skills', 'openspec')));

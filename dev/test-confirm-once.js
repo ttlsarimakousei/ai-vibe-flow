@@ -244,7 +244,7 @@ H.section('A12 /opsx:propose 装好后先说套件的规矩：探索完才写，
   const r = O.installClaudeFiles(dir);
   H.ok('自带的 OpenSpec 生成了命令和技能', r.ok && r.files.length > 0, r.why || r.files);
   if (r.ok) {
-    for (const rel of r.files.filter((f) => /propose/i.test(f))) {
+    for (const rel of r.files.filter((f) => /propose/i.test(f) && !/\/references\//.test(f))) { // 2.5.0 起技能带 references/，那是参考文件，不插规矩
       const t = H.read(path.join(dir, rel)) || '';
       H.ok(rel + '：插了套件的规矩，frontmatter 还在最前面', /vibe-kit 的规矩/.test(t) && /一次写完/.test(t) && /强制审一次整套/.test(t) && /开始实施/.test(t) && (!/^---/.test(H.read(path.join(dir, rel)) || '') || /^---\r?\n[\s\S]*?\r?\n---\r?\n\n> \*\*vibe-kit 的规矩/.test(t)), t.slice(0, 400));
     }
