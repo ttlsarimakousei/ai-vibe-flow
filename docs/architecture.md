@@ -40,7 +40,7 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 | `session.js` | 公共入口：开关与封条、会话记录、变更、壳子、审查记账、阶段展示、真人动作和压缩窗口。状态锁、调用缓存、意图与范围指纹拆到专用模块，保持旧调用方接口 |
 | `auto-run.js` | 自动实施这一趟（第 85—87 条，2026-11-12）：用户说停关自动（`stopByUser`）、全部通过套件关自动（`finish`，verify-gate 调）、任务都做完了审查或自测催够了没动也关（`giveUp`，第 88 条，20261113 这一版起）、实施一律自动（2026-11-18，替代"先问自动还是人工"）：用户说开工、说过停又说继续直接开（`autoOn`，task-anchor 调），套件自己关了之后用户报问题改代码时直接重开（`autoOnEdit`，pre-edit 调，按 `autoFix`、`fixAskTurn` 判断，关自动的那一轮不重开）；表外 change 的自测记录 `state/change-selftest.json`（跨会话） |
 | `plan-link.js` | 哪些 change 可能是一件事（第 61、62 条）：名字前缀、文档互相提到、任务改同一批文件。只给线索，问过的记在 `state/plan-link.json`。`belongs`、`outsiders`（2026-12-31，第 97 条）：哪些变更算这个大任务的，认探索记录点名和文档提到两样；`big-task.build` 把误补进表的放进 `task.others`，不进 `task.changes` |
-| `brought-in.js` | 代码变了是不是只因为合进来了别人的提交（2026-12-31，第 98 条）：`othersOnly` 按 `git log --raw` 里最后动这个文件的那一笔比作者和内容，`snapshot`、`onlyMerged` 给自测登记用。只有指纹对不上了才算 |
+| `brought-in.js` | 代码变了是不是只因为合进来了别人的提交（2026-12-31，第 98 条）：`othersOnly` 看 `git log --raw`：动过这个文件的都不是自己、第一笔接着当时的内容改、现在的内容和最后一笔一样，`snapshot`、`onlyMerged` 给自测登记用。只有指纹对不上了才算 |
 | `flow-policy.js` | 两阶段资格、审查点（`points` 必审：整套文档 `tasks`、整个 change `change`；`reviewable` 加上用户点名才审的单份文档和组）、轮数与关联指纹、人工 Ask 去重、定稿后的 apply 衔接 |
 | `own-node.js` | 套件自带的 Node（2026-12-28）：装（从安装包的官方 zip 里解出 node.exe、按校验值核对、真的跑一次、和电脑上的 Node 读到的源码比一遍）、现在用哪个、钩子登记的命令怎么写、把命令里 `node <套件的脚本>` 换成自带的（`rewrite`）、把 PostToolUse 收到的还原回来（`normalize`）、卸载。不依赖 session |
 | `command-rewrite.js` | 只改写"命令开头"的那个程序名（2026-12-28 从 openspec.js 抽出来）：`openspec.js` 和 `own-node.js` 各给一个认什么的函数 |
@@ -291,5 +291,5 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 - **在做哪个大任务**（`big-task.forSession`、`workingOn`）：会话动过的变更哪个大任务都不归、文档又比没做完的大任务的探索记录新，返回 null，按表外的变更走（`outsideNow`）。`workingOn` 只认真动过、接回过的，收工往表里补新变更时用它，不用 `forSession` 的"只剩一个就是它"。
 - **计划表的状态列**（`session-plan.planTouch`、`after-tool.planSync`）：改了 proposal.md、tasks.md，或者命令里带 openspec、tasks.md 的，对着这几个变更算一遍，换了一步才写那一格；`writeCells` 只换那几行，读写之间文件变了就不写。`refreshPlan` 的汇总照旧带几比几。
 - **指纹统一换行**：`workspace.lf`；代码指纹看 `.gitattributes` 里 `*`、`*.后缀` 两种写法（`eolRules`），审查点、需求文档的指纹一律按 LF。升级前记的用老算法（`raw`）再比一次。
-- **审的时候每个文件什么样**（`state/review-inputs.json`，GLOBAL_STATE）：每个 change 记最近三份，只有文件名、哈希和各仓库的 HEAD。`reviewWhy` 拿它说出审过之后改了哪几个文件，`mergedOnly` 拿它认别人的提交。审查点记录多两项：`passedFp`（上一次审过的指纹，再审没审成也带着）、`waived`（用户说了提交时的指纹，`waiveCommitted` 记）。
+- **审的时候每个文件什么样**（`state/review-inputs.json`，GLOBAL_STATE）：每个 change 记最近三份，只有文件名、哈希、各仓库的 HEAD 和那一刻没提交的文件名。`reviewWhy` 拿它说出审过之后改了哪几个文件，`mergedOnly` 拿它认别人的提交。审查点记录多两项：`passedFp`（上一次审过的指纹，再审没审成也带着）、`waived`（用户说了提交时的指纹，`waiveCommitted` 记）。
 - **先审再提交**（`flow-policy.firstReview`、`guard-git.consentIssue`）：自动模式、任务都做完、代码一次都没审过才拦；收工这一次也不同时催提交（`stop()` 返回值上的 `first`）。`stop()` 返回值上的 `tell` 由 verify-gate 放进 `systemMessage`，直接给用户看。
