@@ -960,9 +960,9 @@ async function handle(j) {
   // 页面文件（.vue、.html、.css 等）也是代码：人工模式同样问一次是否审查、自测
   // 这一轮最后一次改代码、页面的时间：用户说了不审不测之后又改了，才再问（#220）
   const lastEditAt = Math.max(0, ...calls.filter((c) => isSource(c, CODE) || isSource(c, PAGE)).map((c) => c.at || 0));
-  // 这一轮改的代码是不是都提交了（第 98 条：提交完再问审查，话里要说清）
+  // 这一轮改的代码是不是都提交了（第 98 条：提交完再问审查，话里要说清）。没有没提交的改动、最后一次改完之后有过提交；改了又撤掉的不算
   const committed = () => {
-    try { const W = require('../lib/workspace'); const fs_ = [...new Set(calls.filter((c) => isSource(c, CODE) || isSource(c, PAGE)).map((c) => path.resolve(cwd, fileOf(c))))]; return fs_.length > 0 && fs_.every((f) => { const r = repoRootOf(f); return !!r && !W.status(r).all.includes(path.relative(r, f).split(path.sep).join('/')); }); } catch (e) { if (e && e.code === 'VIBE_HOOK_BUDGET') throw e; return false; }
+    try { const W = require('../lib/workspace'); const fs_ = [...new Set(calls.filter((c) => isSource(c, CODE) || isSource(c, PAGE)).map((c) => path.resolve(cwd, fileOf(c))))]; return fs_.length > 0 && fs_.every((f) => { const r = repoRootOf(f); return !!r && !W.status(r).all.includes(path.relative(r, f).split(path.sep).join('/')) && lastCommitAt(r) >= lastEditAt; }); } catch (e) { if (e && e.code === 'VIBE_HOOK_BUDGET') throw e; return false; }
   };
   const stopAsks = policy.stop(j, touchedDirs, codeEdits.length > 0 || calls.some((c) => isSource(c, PAGE)), turnId, quickPending, lastEditAt, committed);
   // 这次催的审查审什么、为什么：直接给用户看一行，不靠模型转述

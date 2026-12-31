@@ -346,10 +346,11 @@ function reviewWhy(dir, point) {
     if (point !== CHANGE) return '审 ' + name + ' 的 ' + point;
     if (r.status === 'needs_review') return '复审 ' + name + '：上一轮审出的问题改过了，只看改过的地方';
     if (r.status === 'completed' && blockingOf(r) > 0) return '处理 ' + name + ' 上一轮审出的 ' + blockingOf(r) + ' 条问题';
-    const files = changeFiles(dir);
+    // 只列开工以来真改过的；任务里点了名、没动过的不算
+    const files = ownChanged(dir);
     const done = files.length && !hasUncommitted(dir) ? '（改动已经提交了，审出问题改完另外提交）' : '';
     const passed = r.status === 'resolved' ? r.resolvedFingerprint : concluded(r) ? r.fingerprint : r.passedFp || '';
-    if (!passed) return '审 ' + name + ' 的代码：任务全部做完了，还没审过，看开工以来改的' + (files.length ? ' ' + some(files) : '代码') + done;
+    if (!passed) return '审 ' + name + ' 的代码：任务全部做完了，还没审过，看' + (files.length ? '开工以来改的 ' + some(files) : '任务里写到的文件') + done;
     const set = inputsOf(dir, point, passed); const parts = [];
     if (set) { const c = changedSince(dir, set); if (c.length) parts.push('改了 ' + some(c)); }
     if (String(passed).split(':')[0] !== fingerprint(dir, point).split(':')[0]) parts.push('改了任务或设计文档');
@@ -613,7 +614,7 @@ function stop(j, touched, codeChanged, turn, quickPending, lastEditAt, committed
     const root = path.resolve(dir, '../../..'); const rel = path.relative(path.resolve(j.cwd || root), root).split(path.sep).join('/');
     const name = '当前 ' + path.basename(dir) + (rel ? '（' + rel + '）' : '');
     const after = '选择放弃就继续，不写未审查或未测试记录、不催补做。审查后先展示全部问题，再用一个提问框逐条选（一条一个问题，一框最多 4 条，多了分几框）：改（推荐）/不改/自行输入；用户选了"改"的，改完直接复验，不再问；没选"改"的复验，这一轮用户已经要求过的直接做，没要求过的先问。';
-    const msg = askOnce(j, key(dir, point), fingerprint(dir, point), turn, () => (point === CHANGE ? name + ' 的任务全部做完了（' + reviewWhy(dir, point) + '；问审查时把这句写进问题）' : name + ' 的 ' + point + ' 已完成') + '。用一个提问框问，一件事一个问题：要不要' + quick() + '审查、要不要按验收用例自测；用户已明确要求的直接执行。' + after);
+    const msg = askOnce(j, key(dir, point), fingerprint(dir, point), turn, () => (point === CHANGE ? name + ' 的任务全部做完了（问审查时写明审什么：' + reviewWhy(dir, point).replace('任务全部做完了，', '') + '）' : name + ' 的 ' + point + ' 已完成') + '。用一个提问框问，一件事一个问题：要不要' + quick() + '审查、要不要按验收用例自测；用户已明确要求的直接执行。' + after);
     if (msg) out.push(msg);
   }
   // 人工模式、不在 OpenSpec 任务组里的代码改动：改完问一次审查、自测。用户答了不用，这个会话后面再改代码不再问那一样
