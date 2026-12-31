@@ -162,7 +162,9 @@ function exploreIssues(task, change) {
   const out = [];
   if (!nothingLeft(s['还没定的'])) out.push('探索记录"还没定的"还有内容：' + s['还没定的'].split('\n')[0].slice(0, 80));
   if (!s['范围']) out.push('探索记录"范围"还没写（做什么、不做什么）');
-  if (change && !s['change: ' + change]) out.push('探索记录 change ' + change + ' 这一节没有或是空的（## change: ' + change + '）');
+  // 标题后面带了说明的（## change: c1（后端））也认，和 plan.js new 补这一节时一个口径
+  const own = change ? Object.keys(s).find((k) => /^change:/.test(k) && s[k] && require('./plan-link').mentions(k, change)) : '';
+  if (change && !own) out.push('探索记录 change ' + change + ' 这一节没有或是空的（## change: ' + change + '）');
   return out;
 }
 
@@ -384,6 +386,8 @@ function changeSteps(dir, after) {
 function reviewDue(j, P, dir) {
   const m = reviewMark(P, dir, P.CHANGE); if (m === '◆') return false;
   if (m) return true;
+  // 连续 3 次没审成、不再催的（flow-policy.js 的 halted）：流程已经往下走了（复审 R10）
+  if ((P.record(dir, P.CHANGE).failStreak || 0) >= 3) return false;
   // 这个会话碰它之前任务就勾完了、之后也没改过它的代码：早做完的，不会催审（和 flow-policy.js 的 oldDone 一个意思，那边要跑 git，状态栏不跑）
   const at = (flowState(j).touchedAt || {})[normKey(dir)]; const rec = readState('change-files')[normKey(dir)];
   if (at && !(rec && (Number(rec.at) || 0) >= at)) { try { if (fs.statSync(path.join(dir, 'tasks.md')).mtimeMs < at) return false; } catch (e) { /* 照没做完的算 */ } }

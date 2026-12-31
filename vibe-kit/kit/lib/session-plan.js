@@ -55,7 +55,8 @@ function readPlan(openspecDir) {
     const ex = /^探索记录[：:]\s*(.+?)\s*$/.exec(l);
     if (ex) { if (section) section.explore = ex[1]; cols = null; continue; }
     if (!/^\s*\|/.test(l)) { cols = null; continue; }
-    const cells = l.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map((s) => s.trim());
+    // 格子里写成 \| 的竖线不是分隔（复审 R6：写回状态时会多出一列）
+    const cells = l.replace(/^\s*\|/, '').replace(/(?<!\\)\|\s*$/, '').split(/(?<!\\)\|/).map((s) => s.trim());
     if (!cols) { const c = cells.findIndex((x) => /变更|change/i.test(x) && !/状态|status/i.test(x)); const s = cells.findIndex((x) => /状态|status/i.test(x)); if (c >= 0 && s >= 0) cols = { change: c, status: s }; continue; }
     if (cells.every((x) => /^:?-*:?$/.test(x))) continue;
     let name = (cells[cols.change] || '').replace(/`/g, '').trim();
@@ -125,19 +126,23 @@ function refreshPlan(openspecDir, write) {
   if (!p || !p.rows.length) return null;
   const changesDir = path.join(openspecDir, 'changes');
   let changed = false; let archived = 0; const active = []; let next = ''; const stale = new Map();
-  const byTask = new Map();
+  const byTask = new Map(); let total = 0;
+  // 混进去的无关变更不算进汇总（复审 R11），状态列照样刷新
+  const out = new Map(); const outside = (r) => { if (!out.has(r.task)) out.set(r.task, require('./plan-link').outsiders(openspecDir, p, r.task)); return out.get(r.task).includes(r.name); };
   for (const r of p.rows) {
     const s = planStatusOf(r.name, changesDir);
+    if (fileStatus(s) !== r.status) { stale.set(r.line, r.cells.map((x, i) => (i === r.cols.status ? fileStatus(s) : x))); changed = true; }
+    if (outside(r)) continue;
+    total++;
     if (!byTask.has(r.task)) byTask.set(r.task, { name: r.task, total: 0, archived: 0, active: [], next: '' });
     const t = byTask.get(r.task);
     t.total++;
     if (/^已归档/.test(s)) { archived++; t.archived++; }
     else if (/^(进行中|已完成|已提案|提案中)/.test(s)) { active.push(r.name + '（' + s + '）'); t.active.push(r.name + '（' + s + '）'); }
     else { if (!next) next = r.name; if (!t.next) t.next = r.name; }
-    if (fileStatus(s) !== r.status) { r.cells[r.cols.status] = fileStatus(s); stale.set(r.line, r.cells); changed = true; }
   }
   if (changed && write) { try { writeCells(p.file, fs.readFileSync(p.file, 'utf8'), stale); } catch (e) { /* 写不了就只汇总 */ } }
-  return { file: p.file, total: p.rows.length, archived, active, next, changed, tasks: [...byTask.values()] };
+  return { file: p.file, total, archived, active, next, changed, tasks: [...byTask.values()] };
 }
 
 function planSummary(dir) {
@@ -183,7 +188,8 @@ function addExploreSections(file, changes) {
   const text = fs.readFileSync(file, 'utf8'); const eol = /\r\n/.test(text) ? '\r\n' : '\n';
   const lines = text.split(/\r?\n/); const heads = [];
   lines.forEach((l, i) => { const m = /^##\s+(.+?)\s*$/.exec(l); if (m) heads.push({ i, name: m[1] }); });
-  const add = changes.filter((c) => !heads.some((h) => h.name === 'change: ' + c));
+  // 标题后面带了说明的（## change: c1（后端））也算有（复审 R7）
+  const add = changes.filter((c) => !heads.some((h) => /^change:/.test(h.name) && require('./plan-link').mentions(h.name, c)));
   if (!add.length) return [];
   const last = heads.map((h) => /^change:/.test(h.name)).lastIndexOf(true);
   const next = last >= 0 ? heads[last + 1] : heads.find((h) => h.name === '整体验收用例' || h.name === '落地偏差');
@@ -282,11 +288,17 @@ function planAddUnlisted(openspecDir, opts) {
     const pick = tasks.length <= 1 ? (tasks[0] || '') : (o.prefer && tasks.includes(o.prefer) ? o.prefer : null);
     if (pick === null) return none;
     const changesDir = path.join(openspecDir, 'changes');
-    const own = p.rows.filter((r) => r.task === pick);
+    // 混进去的无关变更不看（复审 R2）：自己的都归档了，这个大任务就是做完了
+    const out = require('./plan-link').outsiders(openspecDir, p, pick);
+    const own = p.rows.filter((r) => r.task === pick && !out.includes(r.name));
     if (own.length && own.every((r) => /^已归档/.test(planStatusOf(r.name, changesDir)))) return none;
     const add = o.inTask && o.inTask === pick ? want : require('./plan-link').belongs(openspecDir, p, pick, want);
     if (!add.length) return none;
-    return insertRows(openspecDir, p, pick, add, o.note || '') ? { added: add, task: pick } : none;
+    const trusted = !!o.inTask && o.inTask === pick;
+    if (!insertRows(openspecDir, p, pick, add, o.note || (trusted ? '做这个大任务时开的' : ''))) return none;
+    // 表里没有说明列的写不进去：记下来，不然马上又被当成无关的（复审 R4）
+    if (trusted) require('./plan-link').noteMember(openspecDir, pick, add);
+    return { added: add, task: pick };
   } catch (e) { return none; }
 }
 /**
@@ -357,13 +369,17 @@ function planTidy(openspecDir, task, how) {
   const was = fs.readFileSync(p.file, 'utf8'); const rows = p.rows.filter((r) => r.task === task && names.includes(r.name));
   if (how === 'keep') {
     const cells = new Map();
+    // 状态后面有空格子的（说明列）写一句；没有的只记在本机（复审 R5：以前什么都不做，也不再问）
     for (const r of rows) { const i = r.cells.findIndex((x, k) => k > r.cols.status && !x); if (i < 0) continue; const c = r.cells.slice(); c[i] = '留在这个大任务'; cells.set(r.line, c); }
-    return cells.size && writeCells(p.file, was, cells) ? names : [];
+    if (cells.size && !writeCells(p.file, was, cells)) return [];
+    require('./plan-link').noteMember(openspecDir, task, names);
+    return names;
   }
   const parts = was.split(/(\r?\n)/);
   for (const r of rows) { parts[r.line * 2] = null; parts[r.line * 2 + 1] = null; }
   if (fs.readFileSync(p.file, 'utf8') !== was) return [];
   fs.writeFileSync(p.file, parts.filter((x) => x !== null && x !== undefined).join(''));
+  try { require('./invocation').forget('plan-outsiders|'); } catch (e) { /* 不在钩子里 */ }
   return names;
 }
 

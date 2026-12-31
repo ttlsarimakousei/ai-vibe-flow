@@ -45,7 +45,8 @@ function dropHot(list) {
   for (const c of list) for (const f of [...c.files]) if (count.get(f) >= 3) c.files.delete(f);
   return list;
 }
-function mentions(text, name) { const n = String(name).toLowerCase(); if (!text.includes(n)) return false; return new RegExp('(^|[^\\w.-])' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^\\w.-])', 'i').test(text); }
+/** 这段话里有没有提到这个变更名：前后不能连着字母、数字、点、横线；名字后面的英文句号算结束（"Depends on c-back."，复审 R8） */
+function mentions(text, name) { const s = String(text).toLowerCase(); const n = String(name).toLowerCase(); if (!s.includes(n)) return false; return new RegExp('(^|[^\\w.-])' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^\\w.-]|\\.(?![\\w-]))').test(s); }
 function tokens(name) { const t = String(name).toLowerCase().split(/[-_]/).filter(Boolean); while (t.length > 1 && VERB.test(t[0])) t.shift(); return t; }
 /** 两个 change 为什么可能是一件事。没有线索返回空数组 */
 function whyRelated(a, b) {
@@ -115,8 +116,12 @@ function joined(osDir, explore, sure, names) {
 }
 /** 表外的这几个 change 里，算得上这个大任务的（planAddUnlisted 用） */
 function belongs(osDir, plan, task, names) {
-  return joined(osDir, exploreText(osDir, plan, task), plan.rows.filter((r) => r.task === task).map((r) => r.name), names);
+  const out = outsiders(osDir, plan, task);
+  return joined(osDir, exploreText(osDir, plan, task), plan.rows.filter((r) => r.task === task && !out.includes(r.name)).map((r) => r.name), names);
 }
+/** 这几个变更算这个大任务的，表里又写不下说明的：记在本机（state/plan-link.json） */
+const memberKey = (osDir, task, name) => normKey(osDir) + '|member|' + task + '|' + String(name).toLowerCase();
+function noteMember(osDir, task, names) { updateState('plan-link', (o) => { for (const n of names) o[memberKey(osDir, task, n)] = Date.now(); }); try { require('./invocation').forget('plan-outsiders|'); } catch (e) { /* 不在钩子里 */ } }
 /**
  * 大任务的表里不算它的行：目录在（或归档了）、状态填着、模块和说明都空着（套件自动补的就是这个样子），又认不出关系的。
  * 状态也空着的是建大任务时写的，算它的；没写探索记录的老任务不判；一行认得准的都没有时不判。返回名字
@@ -131,13 +136,14 @@ function outsiders(osDir, plan, task) {
       const doubt = rows.filter(bare).map((r) => r.name);
       if (!doubt.length) return [];
       const explore = exploreText(osDir, plan, task);
-      const open = doubt.filter((n) => !mentions(explore, n));
+      const kept = readState('plan-link');
+      const open = doubt.filter((n) => !mentions(explore, n) && !kept[memberKey(osDir, task, n)]);
       if (!open.length || open.length === rows.length) return [];
       // 要读这些变更的文档：状态栏、每个钩子都会问到，结果记两分钟（计划表、探索记录变了就重算）
       const stamp = (f) => { try { const s = fs.statSync(f); return s.size + ':' + Math.round(s.mtimeMs); } catch (e) { return ''; } };
       const key = normKey(osDir) + '|' + task; const sig = stamp(plan.file) + '|' + stamp(path.resolve(osDir, sec.explore));
       const hit = readState('plan-outsiders')[key];
-      if (hit && hit.sig === sig && Date.now() - (Number(hit.at) || 0) < 2 * 60000) return hit.names || [];
+      if (hit && hit.sig === sig && Date.now() - (Number(hit.at) || 0) < 2 * 60000) return (hit.names || []).filter((n) => open.includes(n));
       const real = open.filter((n) => infoOf(osDir, n));
       const own = joined(osDir, explore, rows.map((r) => r.name).filter((n) => !open.includes(n)), real);
       const names = real.filter((n) => !own.includes(n));
@@ -179,4 +185,4 @@ function taskHint(osDir, name) {
   const project = path.dirname(osDir).split(path.sep).join('/');
   return '变更 ' + name + ' 不在计划表里，现在也没有在做的大任务，可能和这些旧大任务有关：' + found.map((f) => f.task + '（' + f.why.join('；') + '）').join('、') + '。用一个提问框问用户归到哪，选项写' + found.map((f) => '"归到 ' + f.task + '"').join('') + '"新开大任务""不归"。归到旧大任务：' + tool() + ' link --task <大任务名> --changes ' + name + ' --note "来源：' + found[0].from + '" --project "' + project + '"（来源写最相关的那个旧 change）。新开：同样的命令，--task 写新名字，不带 --note。不归就不用管，不会再问。';
 }
-module.exports = { whyRelated, orphanGroups, relatedTasks, groupHint, taskHint, belongs, outsiders, tidyHint };
+module.exports = { mentions, noteMember, whyRelated, orphanGroups, relatedTasks, groupHint, taskHint, belongs, outsiders, tidyHint };

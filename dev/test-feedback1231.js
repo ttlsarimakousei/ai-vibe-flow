@@ -96,6 +96,19 @@ H.section('第 97 条：旧版本已经补进去的，不算这个大任务的')
   const q = project(h, { rows, explore: ['c-back'] }); change(q, 'add-app', 2, 1); change(q, 'c-back', 2, 0); change(q, 'fix-dict', 1, 1); change(q, 'c-front', 2, 0);
   H.node(h, path.join(h.kit, 'tools/plan.js'), ['tidy', '--task', '课程', '--keep', '--project', q], { cwd: q });
   H.ok('--keep：说明写上，算这个大任务的', rowOf(q, 'add-app')[3] === '留在这个大任务' && tryDo(() => B.named(q, '课程').changes.length, 0) === 4, planText(q));
+  H.ok('会话开始的汇总也不算无关的（复审 R11）', (() => { const x = project(h, { rows, explore: ['c-back'] }); change(x, 'add-app', 2, 1); change(x, 'c-back', 2, 0); change(x, 'fix-dict', 1, 1); change(x, 'c-front', 2, 0); const s = S.refreshPlan(path.join(x, 'openspec')); return s.tasks[0].total === 2 && !/add-app|fix-dict/.test(s.active.join()); })());
+  // 自己的都归档了、只剩无关的：这个大任务做完了，新变更不往里补（复审 R2，第 62 条）
+  const v = project(h, { rows: ['| 后端 | c-back | 已完成 | x |', '| | add-app | 进行中 | |'], explore: ['c-back'] }); change(v, 'add-app', 1, 1); change(v, 'c-new', 0, 1, { why: '接 c-back 的接口' }); H.write(path.join(v, 'openspec/changes/archive/2026-12-01-c-back/tasks.md'), '- [x] 1.1 x\n');
+  start(h, 's5', v); H.ok('做完的大任务里只剩无关的行：新变更不补进去（复审 R2）', !/c-new/.test(planText(v)), planText(v));
+  // 表没有说明列、状态是最后一列的：留下的、做的时候补进来的都要算得数（复审 R4、R5）
+  const w = project(h, { rows: [], explore: ['c-back'] }); H.write(path.join(w, 'openspec/plan.md'), '# 计划\n\n## 课程\n\n探索记录：explore/课程.md\n\n| 变更名 | 状态 |\n|---|---|\n| c-back | 进行中 |\n| add-app | 进行中 |\n'); change(w, 'c-back', 1, 1); change(w, 'add-app', 1, 1); change(w, 'fix-dict', 1, 1);
+  H.node(h, path.join(h.kit, 'tools/plan.js'), ['tidy', '--task', '课程', '--keep', '--project', w], { cwd: w });
+  H.ok('没有说明列的表：选留下也算数（复审 R5）', B.named(w, '课程').changes.some((c) => c.name === 'add-app'), B.named(w, '课程'));
+  S.planAddUnlisted(path.join(w, 'openspec'), { prefer: '课程', inTask: '课程', names: ['fix-dict'] });
+  H.ok('没有说明列的表：做的时候补进来的不会又被当成无关的（复审 R4）', B.named(w, '课程').changes.some((c) => c.name === 'fix-dict'), [planText(w), B.named(w, '课程')]);
+  // 名字后面跟英文句号（复审 R8）
+  const y = project(h, { rows: ['| 后端 | c-back | 进行中 | x |'], explore: ['c-back'] }); change(y, 'c-back', 1, 1); change(y, 'c-front', 1, 1, { why: 'Depends on c-back.' }); change(y, 'other', 1, 1, { why: 'see c-back.md and c-back-old' });
+  start(h, 's6', y); H.ok('文档里写 "Depends on c-back."：认得出；c-back.md、c-back-old 不算（复审 R8）', /c-front/.test(planText(y)) && !/other/.test(planText(y)), planText(y));
   // 认不出来的不乱判
   const r = project(h, { rows: ['| | x1 | 进行中 1/2 | |', '| | x2 | 进行中 1/2 | |'], explore: [] }); change(r, 'x1', 1, 1); change(r, 'x2', 1, 1);
   H.ok('一行认得准的都没有：不判，全算', B.named(r, '课程').changes.length === 2, B.named(r, '课程'));
@@ -113,6 +126,12 @@ H.section('第 97 条：往大任务里加变更，补齐表和探索记录；�
   H.ok('提醒核对原来的说明，把原话带出来', /现在写着：本期只做后端，前端另立变更/.test(run.out) && /联合/.test(run.out), run);
   const again = planText(p); H.node(h, path.join(h.kit, 'tools/plan.js'), ['new', '--task', '课程', '--changes', 'c-front', p], { cwd: p });
   H.ok('再跑一次不重复', planText(p) === again && (H.read(path.join(p, 'openspec/explore/课程.md')).match(/## change: c-front/g) || []).length === 1);
+  // 标题带了说明的不重复补（复审 R7）
+  const q = project(h, { rows: ['| 后端 | c-back | 进行中 | 支持 a\\|b 两种 |'], explore: ['c-back（后端）'] }); const qd = change(q, 'c-back', 0, 2); H.node(h, path.join(h.kit, 'tools/plan.js'), ['new', '--task', '课程', '--changes', 'c-back,c-front', q], { cwd: q });
+  H.ok('探索记录标题带说明的（change: c-back（后端））：不再补一节空的', (H.read(path.join(q, 'openspec/explore/课程.md')).match(/^## change: c-back/gm) || []).length === 1 && !require(path.join(h.kit, 'lib/big-task.js')).exploreIssues(require(path.join(h.kit, 'lib/big-task.js')).named(q, '课程'), 'c-back').some((x) => /这一节没有/.test(x)));
+  // 说明里的 \| 不是分隔（复审 R6）
+  S.planTouch(path.join(q, 'openspec'), 'c-back'); void qd;
+  H.ok('说明里写着 a\\|b：写回状态不多出一列', planText(q).includes('| 后端 | c-back | 已提案 | 支持 a\\|b 两种 |'), planText(q));
   // 状态列
   const j = { session_id: 's1', cwd: p }; S.setFlow(j, true, '测试', 'apply'); S.flowTouch(j, path.join(p, 'openspec/changes/c-front'));
   const f = path.join(p, 'openspec/changes/c-front/tasks.md');
@@ -161,6 +180,9 @@ H.section('第 96 条：状态栏跟得上');
   const s = project(h); const y = change(s, 'solo', 2, 0); const n = { session_id: 's4', cwd: s }; S.setFlow(n, true, '测试', 'apply'); S.flowTouch(n, y); ticked(y);
   asked('s4', s);
   H.ok('自动关着的等用户核验，没做的审查、自测写 –', /审查– │ 自测– 核验●/.test(steps(B, n)), steps(B, n));
+  // 审查连续 3 次没审成停了（复审 R10）
+  const r3 = project(h); const x3 = change(r3, 'solo', 2, 0); const j3 = { session_id: 's6', cwd: r3 }; S.setFlow(j3, true, '测试', 'apply'); S.flowTouch(j3, x3); ticked(x3); S.setSessionAuto(j3, true, '测试'); P.begin(x3, 'change', 'f', 'x'); for (const i of ['1', '2', '3']) P.noteFail(x3, 'change', i); S.updateState('review-points', (o) => { for (const k of Object.keys(o)) if (k.startsWith(S.normKey(x3))) o[k].status = 'failed'; });
+  H.ok('连续 3 次没审成、不再催的：审查写 –，自测在做', /审查– │ 自测●/.test(steps(B, j3)), steps(B, j3));
   // 早就做完的旧变更（碰它之前任务就勾完了），/vk-resume 切过去看看：没有要审的，不挂着 ●
   const u = project(h); const z = change(u, 'solo', 2, 0); const o = { session_id: 's5', cwd: u }; S.setFlow(o, true, '测试', 'apply'); S.flowTouch(o, z, Date.now() + 5000);
   H.ok('早做完的旧变更：审查写 –', /审查– /.test(steps(B, o)), steps(B, o));
