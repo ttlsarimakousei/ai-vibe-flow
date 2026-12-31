@@ -13,6 +13,8 @@ const Sc = require('./review-scope');
 const W = require('./workspace');
 const T = require('./task-types');
 const read = f => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { return ''; } };
+// 算指纹时换行统一成 LF（第 98 条）：检出、stash 取回、合并都会换换行，内容没变不该重审
+const readLf = f => read(f).replace(/\r\n/g, '\n');
 const key = (dir, point) => S.normKey(dir) + '|' + point;
 // 没有 1.1 这种编号的任务归到前一个有编号的组，开头就没编号的算第 1 组（2026-10-17 审核问题 7：没编号时一个代码审查点都没有，自动审查走不通）
 function groups(dir) {
@@ -146,9 +148,9 @@ function changeFiles(dir) {
   for (const f of ownChanged(dir)) out.set(S.normKey(f), f);
   return [...out.keys()].sort().map((k) => out.get(k));
 }
-/** 一个文件的指纹：太大的不读内容，看大小和修改时间 */
-function fileRow(f) {
-  try { const st = fs.statSync(f); return st.size > 8 * 1024 * 1024 ? [S.normKey(f), st.size, st.mtimeMs] : [S.normKey(f), W.hash(fs.readFileSync(f))]; } catch (e) { return [S.normKey(f), '缺失']; }
+/** 一个文件的指纹：太大的不读内容，看大小和修改时间。raw：照升级前的算法（不统一换行），认老记录用 */
+function fileRow(f, raw) {
+  try { const st = fs.statSync(f); if (st.size > 8 * 1024 * 1024) return [S.normKey(f), st.size, st.mtimeMs]; const b = fs.readFileSync(f); return [S.normKey(f), W.hash(raw ? b : W.lf(b))]; } catch (e) { return [S.normKey(f), '缺失']; }
 }
 /**
  * 跨 change 的修改点（用户 2026-11-03 定的）：别的 change 的 revisions.md "影响 change"列到这个 change 的，算这个 change 的一个审查点，
@@ -196,22 +198,24 @@ function pointFiles(dir, point) {
   const group = groups(dir).find(g => g.id === point); if (!group) return files;
   return namedFiles(dir, group);
 }
-function fingerprint(dir, point) {
+/** 一个审查点的输入指纹。raw：照 20261229 以前的算法（不统一换行），只用来认老记录 */
+function fingerprint(dir, point, raw) {
+  const text = raw ? read : readLf;
   if (isCross(point)) return W.hash(JSON.stringify([point, crossText(dir, point)]));
   // 整个 change：文档和任务一段、代码一段，sameInput 要分开比
   if (point === CHANGE) {
     // 一次钩子调用里只算一次：要跑 git、读文件，settled、instruction 会反复问
-    return require('./invocation').memo('change-fingerprint|' + S.normKey(dir), () => {
-      const plan = W.hash(JSON.stringify([groups(dir).map(g => g.tasks.map(t => t.text)), pointFiles(dir, 'design').map(f => [S.normKey(f), W.hash(read(f))])]));
+    return require('./invocation').memo('change-fingerprint|' + S.normKey(dir) + (raw ? '|raw' : ''), () => {
+      const plan = W.hash(JSON.stringify([groups(dir).map(g => g.tasks.map(t => t.text)), pointFiles(dir, 'design').map(f => [S.normKey(f), W.hash(text(f))])]));
       const files = changeFiles(dir);
-      return plan + ':' + (files.length ? W.hash(JSON.stringify(files.map(fileRow))) : W.fingerprint(dir, 'code').hash);
+      return plan + ':' + (files.length ? W.hash(JSON.stringify(files.map(f => fileRow(f, raw)))) : W.fingerprint(dir, 'code').hash);
     });
   }
   const group = groups(dir).find(g => g.id === point); const files = pointFiles(dir, point);
-  const rows = files.map(f => [S.normKey(f), W.hash(path.basename(f) === 'tasks.md' ? W.progressText(read(f)) : read(f))]);
+  const rows = files.map(f => [S.normKey(f), W.hash(path.basename(f) === 'tasks.md' ? W.progressText(text(f)) : text(f))]);
   if (group) {
     rows.push(['任务', group.tasks.map(t => t.text)]);
-    for (const f of pointFiles(dir, 'design')) rows.push([S.normKey(f), W.hash(read(f))]);
+    for (const f of pointFiles(dir, 'design')) rows.push([S.normKey(f), W.hash(text(f))]);
     if (!files.length) rows.push(['代码', W.fingerprint(dir, 'code').hash]);
   }
   return W.hash(JSON.stringify(rows));
@@ -263,13 +267,101 @@ function revisited(dir) {
 function sameInput(dir, point, saved) {
   const now = fingerprint(dir, point);
   if (saved === now) return true;
-  if (point === CHANGE && !!saved && revisited(dir)) return true;
-  return point === CHANGE && !!saved && String(saved).split(':')[0] === now.split(':')[0] && laterStarted(dir);
+  if (!saved) return false;
+  if (point === CHANGE && revisited(dir)) return true;
+  const samePlan = String(saved).split(':')[0] === now.split(':')[0];
+  if (point === CHANGE && samePlan && laterStarted(dir)) return true;
+  // 升级前记的（没有存明细的）：照老算法再比一次，不让一升级全都重审
+  const set = inputsOf(dir, point, saved);
+  if (!set && fingerprint(dir, point, true) === saved) return true;
+  // 变了的只是合进来的别人的提交（第 98 条，lib/brought-in.js）：不重审
+  return point === CHANGE && samePlan && !!set && mergedOnly(dir, set);
+}
+/*
+ * 整个 change 审的时候每个文件是什么样（第 98 条）：state/review-inputs.json，按审查点记最近三份 { 指纹: { rows, heads, at } }，只有文件名和哈希。
+ * 两个用处：再审时说得出审过之后改了哪几个文件；分得出变了的是不是只是合进来的别人的提交。
+ */
+const relOf = (dir) => { const root = path.resolve(dir, '../../..'); return (f) => path.relative(root, f).split(path.sep).join('/'); };
+function rowsOf(dir) { const rel = relOf(dir); return Object.fromEntries(changeFiles(dir).map((f) => [rel(f), String(fileRow(f).slice(1).join(':')).slice(0, 16)])); }
+function inputsOf(dir, point, fp) { const r = live(dir, S.readState('review-inputs')[key(dir, point)]); return (r.sets || {})[fp] || null; }
+function saveInputs(dir, point, fp) {
+  if (point !== CHANGE || !fp) return;
+  try {
+    if (inputsOf(dir, point, fp) || fingerprint(dir, point) !== fp) return;
+    const heads = {}; for (const root of S.projectRootsOf(dir)) if (fs.existsSync(path.join(root, '.git'))) heads[S.normKey(root)] = require('./brought-in').headOf(root);
+    const set = { rows: rowsOf(dir), heads, at: Date.now() };
+    S.updateState('review-inputs', o => { const k = key(dir, point); const r = live(dir, o[k]); const sets = Object.assign({}, r.sets, { [fp]: set }); for (const x of Object.keys(sets).sort((a, b) => sets[b].at - sets[a].at).slice(3)) delete sets[x]; o[k] = { born: S.changeBorn(dir), at: set.at, sets }; });
+  } catch (e) { if (e && e.code === 'VIBE_HOOK_BUDGET') throw e; /* 记不了：再审时说不出改了哪几个文件，照旧审 */ }
+}
+/** 和那一份比，变了、多了、少了的文件（相对项目根） */
+function changedSince(dir, set) { const now = rowsOf(dir); return [...new Set(Object.keys(now).concat(Object.keys(set.rows || {})))].filter((f) => now[f] !== (set.rows || {})[f]); }
+function mergedOnly(dir, set) {
+  return require('./invocation').memo('merged-only|' + S.normKey(dir) + '|' + set.at, () => {
+    try {
+      const files = changedSince(dir, set); if (!files.length) return false;
+      const base = path.resolve(dir, '../../..'); const roots = S.projectRootsOf(dir).filter((r) => fs.existsSync(path.join(r, '.git'))).sort((a, b) => b.length - a.length);
+      const by = new Map();
+      for (const f of files) { const abs = path.resolve(base, f); const root = roots.find((r) => S.underDir(abs, r)); if (!root) return false; if (!by.has(root)) by.set(root, []); by.get(root).push(path.relative(root, abs).split(path.sep).join('/')); }
+      return [...by].every(([root, list]) => require('./brought-in').othersOnly(root, (set.heads || {})[S.normKey(root)], list));
+    } catch (e) { if (e && e.code === 'VIBE_HOOK_BUDGET') throw e; return false; }
+  });
+}
+/** 这个 change 的代码文件里还有没提交的吗 */
+function hasUncommitted(dir) {
+  const files = new Set(changeFiles(dir).map((f) => S.normKey(f)));
+  return S.projectRootsOf(dir).some((r) => fs.existsSync(path.join(r, '.git')) && W.status(r).all.some((f) => files.has(S.normKey(path.join(r, f)))));
+}
+/**
+ * 用户自己说了提交、也提交完了（after-tool 调，第 98 条）：审过的 change 之后又改的这些不再开一轮审查，他说提交就是定了。
+ * 从没审过的照旧审一次；审出了问题没处理完的照旧催。之后再改代码，照旧复审
+ */
+function waiveCommitted(j) {
+  const out = [];
+  for (const dir of S.flowChanges(j).filter((d) => fs.existsSync(d))) {
+    if (!points(dir, 'code').includes(CHANGE)) continue;
+    const r = record(dir, CHANGE);
+    if (!(r.status === 'resolved' || concluded(r)) || settled(dir, CHANGE) || hasUncommitted(dir)) continue;
+    const fp = fingerprint(dir, CHANGE);
+    S.updateState('review-points', o => { const k = key(dir, CHANGE); if (o[k]) { o[k].waived = fp; o[k].waivedAt = Date.now(); } });
+    saveInputs(dir, CHANGE, fp); out.push(path.basename(dir));
+  }
+  return out;
+}
+/**
+ * 任务都做完了、代码一次都没审过（开着自动时收工一定会催审）：这时候先审再提交，不然就成了提交完又开一轮审查（第 98 条）。
+ * 审过之后再改的不算：核验期改用户报的问题，改完一处就提交一处，复审在后面（第 25 条，用户定的）
+ */
+function firstReview(dir) { const p = pending(dir, 'code'); return p === CHANGE && !passedFpOf(record(dir, CHANGE)) ? p : ''; }
+const when = (at) => { const d = new Date(Number(at) || 0); const p = (n) => String(n).padStart(2, '0'); return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+const some = (files) => { const n = files.map((f) => path.basename(f)); return n.slice(0, 5).join('、') + (n.length > 5 ? ' 等 ' + n.length + ' 个文件' : ''); };
+/**
+ * 这次要审什么、为什么审，一句话（第 98 条：代码都提交了又开始审，用户不知道在审什么）。给模型的提示、给用户看的那一行、审查命令的输出都用它
+ */
+function reviewWhy(dir, point) {
+  const name = path.basename(dir);
+  try {
+    if (isCross(point)) { const c = crossPoints(dir).find((x) => x.id === point); return '审 ' + (c ? c.from : '别的变更') + ' 的一处修改对 ' + name + ' 的影响'; }
+    const r = record(dir, point);
+    if (point === 'tasks') return '审 ' + name + ' 的四份需求文档：' + (r.status ? '上次审查之后又改过' : '刚写完，还没审过');
+    if (point !== CHANGE) return '审 ' + name + ' 的 ' + point;
+    if (r.status === 'needs_review') return '复审 ' + name + '：上一轮审出的问题改过了，只看改过的地方';
+    if (r.status === 'completed' && blockingOf(r) > 0) return '处理 ' + name + ' 上一轮审出的 ' + blockingOf(r) + ' 条问题';
+    const files = changeFiles(dir);
+    const done = files.length && !hasUncommitted(dir) ? '（改动已经提交了，审出问题改完另外提交）' : '';
+    const passed = r.status === 'resolved' ? r.resolvedFingerprint : concluded(r) ? r.fingerprint : r.passedFp || '';
+    if (!passed) return '审 ' + name + ' 的代码：任务全部做完了，还没审过，看开工以来改的' + (files.length ? ' ' + some(files) : '代码') + done;
+    const set = inputsOf(dir, point, passed); const parts = [];
+    if (set) { const c = changedSince(dir, set); if (c.length) parts.push('改了 ' + some(c)); }
+    if (String(passed).split(':')[0] !== fingerprint(dir, point).split(':')[0]) parts.push('改了任务或设计文档');
+    return '再审 ' + name + '：' + (set ? when(set.at) + ' ' : '上次') + '审过之后又' + (parts.length ? parts.join('、又') : '改了代码') + '，只审这些改动' + done;
+  } catch (e) { if (e && e.code === 'VIBE_HOOK_BUDGET') throw e; return '审 ' + name; }
 }
 function passed(dir, point) { const r = record(dir, point); return r.status === 'completed' && blockingOf(r) === 0 && sameInput(dir, point, r.fingerprint) && require('./review-runner').inputsCurrent(r.materialInputs); }
 function settled(dir, point) {
   const r = record(dir, point);
   if (passed(dir, point) || r.status === 'resolved' && sameInput(dir, point, r.resolvedFingerprint) && require('./review-runner').inputsCurrent(r.materialInputs)) return true;
+  // 审过之后又改的，用户自己说了提交（waiveCommitted）
+  if (r.waived && sameInput(dir, point, r.waived)) return true;
   // 旧版按组审完的 change（或者用户点名把每组都审了）不再整个重审一遍
   return point === CHANGE && !r.status && reviewedByGroups(dir);
 }
@@ -299,8 +391,10 @@ function allDone(dir, mode) { const ps = points(dir, mode); return ps.length > 0
 // rounds 只记录，不限次数（用户 2026-11-03 定的）：轮数只数"审出问题、修了再审"这一串，上一轮零问题通过了，这次重审从头数。
 function concluded(r) { return r.status === 'completed' && blockingOf(r) === 0; }
 
+const passedFpOf = (r) => (r.status === 'resolved' ? r.resolvedFingerprint : concluded(r) ? r.fingerprint : r.passedFp) || undefined;
 function begin(dir, point, id, inputHash) {
-  S.updateState('review-points', o => { const k = key(dir, point); const previous = live(dir, o[k]); const base = concluded(previous) ? 0 : previous.rounds || 0; o[k] = { rounds: base + 1, status: 'running', key: id, fingerprint: inputHash, born: S.changeBorn(dir), at: Date.now(), failStreak: previous.failStreak || 0 }; });
+  S.updateState('review-points', o => { const k = key(dir, point); const previous = live(dir, o[k]); const base = concluded(previous) ? 0 : previous.rounds || 0; o[k] = { rounds: base + 1, status: 'running', key: id, fingerprint: inputHash, born: S.changeBorn(dir), at: Date.now(), failStreak: previous.failStreak || 0, passedFp: passedFpOf(previous) }; });
+  saveInputs(dir, point, inputHash);
 }
 function noteResult(dir, point, result, inputHash) {
   S.updateState('review-points', o => {
@@ -309,8 +403,9 @@ function noteResult(dir, point, result, inputHash) {
     const block = Sc.blocking(result.issues);
     // 审成了清零；没审成（材料有问题、部分覆盖）算一次，取消、审查期间文件变了不算
     const failStreak = result.status === 'completed' ? 0 : ['failed', 'partial'].includes(result.status) ? (previous.failStreak || 0) + 1 : previous.failStreak || 0;
-    o[k] = { rounds, status: result.status, issues: result.issues.length, blocking: block, failStreak, fingerprint: inputHash, report: result.file, key: result.id, materialInputs: result.materialInputs, born: S.changeBorn(dir), at: Date.now() };
+    o[k] = { rounds, status: result.status, issues: result.issues.length, blocking: block, failStreak, fingerprint: inputHash, report: result.file, key: result.id, materialInputs: result.materialInputs, born: S.changeBorn(dir), at: Date.now(), passedFp: passedFpOf(previous) };
   });
+  if (result.status === 'completed') saveInputs(dir, point, inputHash);
 }
 /** 没拿到结论：一轮记一次（roundId 同一个的不重复记）。一轮 3 个角度都被打断也只算一次（复审 20261104 R2） */
 function noteFail(dir, point, roundId) { S.updateState('review-points', o => { const k = key(dir, point); if (!o[k]) return; if (roundId && o[k].failRound === roundId) return; o[k].failRound = roundId || ''; o[k].failStreak = (o[k].failStreak || 0) + 1; }); }
@@ -390,7 +485,8 @@ function instruction(dir, point) {
   const docAsk = mode === 'proposal' ? '不用问用户要不要审、要不要改：成立的直接改；要用户拿主意的（范围、业务规则、验收标准）用提问框问，不自己定。' : '';
   if (left > 0) return '审查点 ' + point + '（' + name + '）上一轮审出的 ' + left + ' 条 P1、P2 还没处理，不用重新审：读问题清单 ' + String(rec.report || '.vibe/reviews/' + name + '/' + mode + '-' + point + '.json').split(path.sep).join('/') + '，逐条核实，成立的改掉并验证，不成立的写依据；写好处理明细后执行 ' + run + ' --decisions <处理明细>（先登记再复审，一条命令）。' + docAsk;
   if (rec.status === 'needs_review') return '审查点 ' + point + '（' + name + '）的意见登记过了、还没复审：执行 ' + run + '，只审改过的地方，结论在命令输出里，照 next 做。';
-  const what = point === 'tasks' ? '四份需求文档写完了，强制审一次整套。' : point === CHANGE ? '这个 change 的任务全部做完了，审一次整个 change 的改动。' : '';
+  const why = reviewWhy(dir, point); const again = /^再审/.test(why);
+  const what = (point === 'tasks' ? '四份需求文档写完了，强制审一次整套。' : point === CHANGE ? (again ? '' : '这个 change 的任务全部做完了，审一次整个 change 的改动。') : '') + (point === CHANGE || isCross(point) ? '这次' + why + '。开始前先把这句话告诉用户。' : '');
   return what + '审查点 ' + point + '：执行 review.js run --change ' + path.basename(dir) + ' --mode ' + mode + ' --point ' + point + '，结论在命令输出里，照 next 做。自动核验、修改、复验，第二轮起只审改过的地方，没有 P1、P2 就算过。' + (docAsk || '需求变化先沟通并同步相关产物和用例。');
 }
 function entriesOf(j) { return j.transcript_path ? S.tailEntries(j.transcript_path, 3000000) : []; }
@@ -464,9 +560,11 @@ function plainReviewNote(j) {
   try { const P = require('./plain-scope'); return '审查只审这次改的文件，不带 --change：' + P.cmdText(P.sessionFiles(j)) + '。审出来的问题问"改不改"时，问题里写明在哪个文件、是不是这次改的。'; } catch (e) { return ''; }
 }
 /** lastEditAt：这一轮最后一次改代码、页面的时间（收工检查算），用户说不用审、不用测之后又改了才再问 */
-function stop(j, touched, codeChanged, turn, quickPending, lastEditAt) {
+function stop(j, touched, codeChanged, turn, quickPending, lastEditAt, committed) {
   const quick = () => typeof quickPending === 'function' && quickPending() ? QUICK_ASK : '';
   const cfg = S.readConfigFor(j); const out = [];
+  // 给用户看的：这次催的审查审什么、为什么（verify-gate 放进 systemMessage）
+  out.tell = [];
   // 这一轮用户最后的表态是不审、不测（提问框选了"就这样定稿""直接写下一份""不用"，或者原话说了不用）：那一份不再问
   const noReview = cfg.autoMode ? null : S.userDeclined(entriesOf(j), 'review');
   const noTest = cfg.autoMode ? null : S.userDeclined(entriesOf(j), 'test');
@@ -498,12 +596,12 @@ function stop(j, touched, codeChanged, turn, quickPending, lastEditAt) {
         continue;
       }
       const point = pending(dir, 'proposal');
-      if (point) { const m = reviewPush(j, dir, point); if (m) out.push(m); }
+      if (point) { const m = reviewPush(j, dir, point); if (m) { out.push(m); out.tell.push(reviewWhy(dir, point)); } }
       continue;
     }
     const point = auto ? pending(dir, mode) : points(dir, mode).slice().reverse().find((p) => !settled(dir, p));
     if (!point) continue;
-    if (auto) { const m = reviewPush(j, dir, point, true); if (m) out.push(m); continue; }
+    if (auto) { const m = reviewPush(j, dir, point, true); if (m) { out.push(m); out.tell.push(reviewWhy(dir, point)); if (firstReview(dir)) out.first = true; } continue; }
     if (stillDeclined(noReview, lastEditAt) && stillDeclined(noTest, lastEditAt)) {
       // 记成问过了：同一份内容以后也不再问
       askOnce(j, key(dir, point), fingerprint(dir, point), turn, '');
@@ -515,14 +613,16 @@ function stop(j, touched, codeChanged, turn, quickPending, lastEditAt) {
     const root = path.resolve(dir, '../../..'); const rel = path.relative(path.resolve(j.cwd || root), root).split(path.sep).join('/');
     const name = '当前 ' + path.basename(dir) + (rel ? '（' + rel + '）' : '');
     const after = '选择放弃就继续，不写未审查或未测试记录、不催补做。审查后先展示全部问题，再用一个提问框逐条选（一条一个问题，一框最多 4 条，多了分几框）：改（推荐）/不改/自行输入；用户选了"改"的，改完直接复验，不再问；没选"改"的复验，这一轮用户已经要求过的直接做，没要求过的先问。';
-    const msg = askOnce(j, key(dir, point), fingerprint(dir, point), turn, () => (point === CHANGE ? name + ' 的任务全部做完了' : name + ' 的 ' + point + ' 已完成') + '。用一个提问框问，一件事一个问题：要不要' + quick() + '审查、要不要按验收用例自测；用户已明确要求的直接执行。' + after);
+    const msg = askOnce(j, key(dir, point), fingerprint(dir, point), turn, () => (point === CHANGE ? name + ' 的任务全部做完了（' + reviewWhy(dir, point) + '；问审查时把这句写进问题）' : name + ' 的 ' + point + ' 已完成') + '。用一个提问框问，一件事一个问题：要不要' + quick() + '审查、要不要按验收用例自测；用户已明确要求的直接执行。' + after);
     if (msg) out.push(msg);
   }
   // 人工模式、不在 OpenSpec 任务组里的代码改动：改完问一次审查、自测。用户答了不用，这个会话后面再改代码不再问那一样
   // （用户 2026-10-30 定的，替代 2026-10-16"新要求、内容变了才再问"）。验收用例只写在走 OpenSpec 的 design.md 里，这里只说自测（审核第三节第 7 条）
   // /vk-fix（小改动快车道，用户 2026-10-30 定的斜杠命令）这一轮：不问审查、自测，命令里写明了最后只问一次提交
   const vkFix = (() => { try { return S.turnVoices(entriesOf(j)).some((v) => (v.kind === 'command' && /^vk-fix$/i.test(String(v.command || ''))) || /^\s*\/vk-fix\b/i.test(String(v.text || ''))); } catch (e) { return false; } })();
-  if (!cfg.autoMode && codeChanged && !dirs.length && !vkFix) {
+  // 这一轮用户自己说了提交、也都提交了：他定了，不再问（第 98 条）。套件自动提交的照样问，话里说明已经提交了
+  const settledBy = codeChanged && !dirs.length && typeof committed === 'function' && committed();
+  if (!cfg.autoMode && codeChanged && !dirs.length && !vkFix && !(settledBy && explicit(j, 'commit'))) {
     const keyD = j.session_id && j.session_id !== 'unknown' ? String(j.session_id) + '-plain-declined' : '';
     let sess = keyD ? S.readState(keyD) : {};
     if (keyD && ((noReview && !sess.review) || (noTest && !sess.test))) { S.updateState(keyD, (o) => { if (noReview && !o.review) o.review = Date.now(); if (noTest && !o.test) o.test = Date.now(); }); sess = S.readState(keyD); }
@@ -533,7 +633,7 @@ function stop(j, touched, codeChanged, turn, quickPending, lastEditAt) {
     if (askReview || askTest) {
       const what = askReview && askTest ? '审查、要不要自测' : askReview ? '审查' : '自测';
       // 说了要自测的不问要不要跑快检：没跑过的话，收工检查那头直接叫它跑（hooks/verify-gate.js 的 checking）
-      const msg = askOnce(j, 'plain-test', W.fingerprint(j.cwd, 'code').hash, turn, () => { const q = saidTest ? '' : quick(); return '本次代码已修改' + (q ? '，最后一次修改之后还没跑过快检' : '') + '。用一个提问框问，一件事一个问题：要不要' + q + what + (askTest ? '（问题里写明' + (askReview ? '"审查"' : '') + '"自测"，例："要不要自测（在页面上量按钮位置）？"）' : '（问题里写明"审查"，例："要不要审查这次的改动？"）') + '；用户说不用就直接继续，这个会话里不再问这一样，不记待办、不反复提醒。' + (askReview ? plainReviewNote(j) : ''); }); if (msg) out.push(msg);
+      const msg = askOnce(j, 'plain-test', W.fingerprint(j.cwd, 'code').hash, turn, () => { const q = saidTest ? '' : quick(); return (settledBy ? '本次改的代码已经提交了，还没审查过' : '本次代码已修改') + (q ? '，最后一次修改之后还没跑过快检' : '') + '。用一个提问框问，一件事一个问题：要不要' + q + what + (askTest ? '（问题里写明' + (askReview ? '"审查"' : '') + '"自测"，例："要不要自测（在页面上量按钮位置）？"）' : '（问题里写明"审查"，例："要不要审查这次的改动？"）') + '；用户说不用就直接继续，这个会话里不再问这一样，不记待办、不反复提醒。' + (askReview ? plainReviewNote(j) : ''); }); if (msg) out.push(msg);
     }
   }
   return out;
@@ -767,4 +867,4 @@ function selfTestWords(words) {
   }
   return false;
 }
-module.exports = { changeScope, learnEdits, noteEdit, currentChangeDir, oncePrompt, upTo, groups, isCross, crossText, CHANGE, exploreBlocked, oldDone, written, points, reviewable, pointFiles, fingerprint, sameInput, record, passed, settled, halted, fixPending, pending, allPassed, allDone, begin, noteResult, noteFail, planNext, reviewPush, instruction, stop, actionIssue, stopIssue, explicit, testCommand };
+module.exports = { firstReview, reviewWhy, saveInputs, waiveCommitted, changeScope, learnEdits, noteEdit, currentChangeDir, oncePrompt, upTo, groups, isCross, crossText, CHANGE, exploreBlocked, oldDone, written, points, reviewable, pointFiles, fingerprint, sameInput, record, passed, settled, halted, fixPending, pending, allPassed, allDone, begin, noteResult, noteFail, planNext, reviewPush, instruction, stop, actionIssue, stopIssue, explicit, testCommand };

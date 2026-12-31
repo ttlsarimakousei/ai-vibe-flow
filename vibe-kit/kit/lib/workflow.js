@@ -69,7 +69,7 @@ function taskSelfTest(root, name, resultsFile) {
   let ran = 0; try { ran = require('./evidence').commands(cwdRoot).length; } catch (e) { ran = 0; }
   const auto = list.filter((x) => x.result === 'pass').length;
   if (auto && !ran) throw new Error('这个项目里还没有本机跑过的验证命令记录，说 pass 对不上：先真跑用例（测试命令、接口、页面场景）再登记' + staleWhy(cwdRoot));
-  B.setTaskState(task, { selfTest: { at: Date.now(), count: list.length, code: W.fingerprint(cwdRoot, 'code').hash, manual: list.filter((x) => x.result === 'manual').map((x) => x.case) } });
+  B.setTaskState(task, { selfTest: { at: Date.now(), count: list.length, code: W.fingerprint(cwdRoot, 'code').hash, snap: require('./auto-run').snapOf(cwdRoot), manual: list.filter((x) => x.result === 'manual').map((x) => x.case) } });
   return { ok: true, count: list.length, next: '全面自测登记了。把测试清单、实际结果、' + (B.suggestions(task).length ? '范围外建议、' : '') + '留给人工的用例交给用户，等用户人工核验，用户说归档才归档。' };
 }
 /**

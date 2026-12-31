@@ -97,6 +97,12 @@ function handle(j) {
     // 变更走到了新的一步（写好任务、勾了第一项、全部勾完、归档）：plan.md 那一行的状态跟着写回去，提醒它一起提交（第 97 条，lib/session-plan.js 的 planTouch）
     let planNote = '';
     try { if (successful(j)) planNote = planSync(j, cmd); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND' && e.code !== 'VIBE_HOOK_BUDGET') require('../lib/feedback').recordHookError('after-tool 计划表状态', j, e); }
+    // 用户自己说了提交、也提交成了：审过的变更之后又改的这些不再开一轮审查（第 98 条，flow-policy.js 的 waiveCommitted）
+    try {
+      if (/^(Bash|PowerShell)$/.test(String(j.tool_name || '')) && /\bcommit(?:\.js)?\b/.test(cmd) && successful(j) && S.flowState(j).on && j.transcript_path && S.userSaid(S.tailEntries(j.transcript_path, 3000000), 'commit').ok) {
+        const w = require('../lib/flow-policy').waiveCommitted(j); if (w.length) S.hookLog('after-tool 用户说了提交，审过之后又改的不再审：' + w.join('、'));
+      }
+    } catch (e) { if (e.code !== 'MODULE_NOT_FOUND' && e.code !== 'VIBE_HOOK_BUDGET') require('../lib/feedback').recordHookError('after-tool 提交后的审查', j, e); }
     // 失败的命令走 PostToolUseFailure，顶层是 error、没有 tool_response（docs/claude-code-facts.md 三版实测；2026-10-17 审核问题 11）
     const output = String(j.tool_response && (j.tool_response.stderr || j.tool_response.stdout || j.tool_response.error) || j.error || '');
     if (/\bopenspec\b/i.test(cmd) && /unknown command|unknown option|不支持.*(?:指令|命令)|未知.*(?:指令|命令)/i.test(output)) return { hookSpecificOutput: { hookEventName: j.hook_event_name || 'PostToolUse', additionalContext: openspecHint() } };

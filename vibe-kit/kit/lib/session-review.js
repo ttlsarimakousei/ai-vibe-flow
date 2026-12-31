@@ -45,7 +45,7 @@ function recordReview(kind, dir, issues, reviewKey, at, counted) {
 }
 
 /** 提案审过了吗 */
-function proposalReviewed(dir) { const r = reviewRecord('proposal', dir); return !!(r && r.done && (!r.proposalHash || r.proposalHash === require('./apply-scope').planHash(dir)) && require('./review-runner').inputsCurrent(r.materialInputs)); }
+function proposalReviewed(dir) { const r = reviewRecord('proposal', dir); return !!(r && r.done && (!r.proposalHash || [require('./apply-scope').planHash(dir), require('./apply-scope').planHash(dir, true)].includes(r.proposalHash)) && require('./review-runner').inputsCurrent(r.materialInputs)); }
 
 /** 流程能否继续：完整审查，或者每个点都有结果了（连续没拿到结论停了的不再自动审，这里再拦就卡死，没过的写在报告里） */
 function reviewAllowed(kind, dir) { return require('./flow-policy').allDone(dir, kind) || (kind === 'proposal' ? proposalReviewed(dir) : codeReviewed(dir)); }

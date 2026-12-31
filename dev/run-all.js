@@ -54,6 +54,7 @@ suites.unshift(['11-18 议题 #484—#489（审查材料、临时目录证据、
 suites.unshift(['第 92—94 条 探索多角度讨论、复用和简化、到点替你定的事', 'test-feedback1120.js', []]);
 suites.unshift(['11-21 全量审核：坏锁、钩子出错记反馈、载入崩时 push 确认、查库副作用函数', 'test-feedback1121.js', []]);
 suites.unshift(['12-28 放后台跑的验证命令启动不算跑过', 'test-background.js', []]);
+suites.unshift(['第 96、97 条 状态栏进度、联合任务的计划表', 'test-feedback1231.js', []], ['第 98 条 先审再提交、不该重审的不重审（一）', 'test-feedback1231-review.js', ['', '1']], ['第 98 条 先审再提交、不该重审的不重审（二）', 'test-feedback1231-review.js', ['', '2']]);
 suites.unshift(['12-29 开着浏览器一步步操作', 'test-live.js', ['18941', '1']], ['12-29 一步步操作：难的页面', 'test-live.js', ['18951', '2']]);
 suites.unshift(['12-29 提交前先拉代码', 'test-commit-pull.js', []]);
 suites.unshift(['12-29 项目自己的提交规范优先', 'test-commit-spec.js', []]);

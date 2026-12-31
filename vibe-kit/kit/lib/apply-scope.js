@@ -11,9 +11,11 @@
 const fs = require('fs');
 const path = require('path');
 const W = require('./workspace');
-function planHash(dir) {
+// 换行统一成 LF 再算（第 98 条）。raw：照 20261229 以前的算法，只用来认升级前记的
+const textOf = (f, raw) => { const b = fs.readFileSync(f); return (raw ? b : W.lf(b)).toString('utf8'); };
+function planHash(dir, raw) {
   const S = require('./session'); const rows = [];
-  for (const f of S.artifactFiles(dir).filter((f) => !/revisions\.md$/.test(f))) { try { const t = fs.readFileSync(f, 'utf8'); rows.push([path.relative(dir, f), W.hash(/tasks\.md$/.test(f) ? W.progressText(t) : t)]); } catch (e) { rows.push([f, '缺失']); } }
+  for (const f of S.artifactFiles(dir).filter((f) => !/revisions\.md$/.test(f))) { try { const t = textOf(f, raw); rows.push([path.relative(dir, f), W.hash(/tasks\.md$/.test(f) ? W.progressText(t) : t)]); } catch (e) { rows.push([f, '缺失']); } }
   return W.hash(JSON.stringify(rows));
 }
 /**
@@ -21,11 +23,11 @@ function planHash(dir) {
  * design 补说明、tasks 改措辞或拆子任务、修订记录不算，照旧自动，收工报告里列出改了哪些（用户 2026-10-30 定的，问题表第 22 条：
  * 以前改了任何一份需求文档开工范围就作废，Apply 自动中途掉回人工、每组都问）。planHash 照旧管提案审查的指纹
  */
-function requirementHash(dir) {
+function requirementHash(dir, raw) {
   const S = require('./session'); const rows = [];
   for (const f of S.artifactFiles(dir)) {
     const a = S.artifactOf(f); if (!a || (a.kind !== 'proposal' && a.kind !== 'spec')) continue;
-    try { rows.push([path.relative(dir, f), W.hash(fs.readFileSync(f, 'utf8'))]); } catch (e) { rows.push([f, '缺失']); }
+    try { rows.push([path.relative(dir, f), W.hash(textOf(f, raw))]); } catch (e) { rows.push([f, '缺失']); }
   }
   return W.hash(JSON.stringify(rows));
 }
@@ -127,7 +129,8 @@ function valid(j) {
   for (const [dir, p] of Object.entries(st.applyScope.dirs || {})) {
     if (!fs.existsSync(dir)) return { ok: false, reason: '变更目录没了，先沟通新范围，再明确 apply' };
     // 20261030 以前登记的范围没有 req，照旧按整套文档比
-    if (!(p.req ? requirementHash(dir) !== p.req : planHash(dir) !== p.hash)) continue;
+    const same = p.req ? [requirementHash(dir), requirementHash(dir, true)].includes(p.req) : [planHash(dir), planHash(dir, true)].includes(p.hash);
+    if (same) continue;
     // 大任务里开工之后才并进来的 change（inScope 记的 joined）、还没开过工：它是在第一次写需求，不是"需求改了"，指纹跟着走（复审 P2-5）
     if (p.joined && !S.changeStarted(dir)) { fresh.push(dir); continue; }
     changed.push([dir, p]);

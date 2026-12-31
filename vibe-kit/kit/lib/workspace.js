@@ -112,6 +112,23 @@ function status(root, o) {
     return out;
   });
 }
+/** 换行统一成 LF（按字节，GBK 的也不坏）；带 0 字节的二进制原样。检出、stash 取回、合并都会把文件换成 CRLF，内容其实没变（第 98 条） */
+function lf(b) { const buf = Buffer.isBuffer(b) ? b : Buffer.from(String(b)); return buf.includes(0) || !buf.includes('\r\n') ? buf : Buffer.from(buf.toString('latin1').replace(/\r\n/g, '\n'), 'latin1'); }
+/**
+ * .gitattributes 里写了要统一换行的文件（* text=auto、*.js text、eol=…）：git 存进去的是 LF。以前只看 core.autocrlf，
+ * 这种仓库里改过没提交的按 CRLF 算、提交以后按 LF 算，一提交指纹就变，登记过的自测作废（第 98 条）。
+ * 只认根目录那份、"*" 和 "*.后缀" 两种写法，后面的行压过前面的；别的写法当没写。返回 (文件名) => true / false / undefined
+ */
+function eolRules(root) {
+  let text = ''; try { text = fs.readFileSync(path.join(root, '.gitattributes'), 'utf8'); } catch (e) { return () => undefined; }
+  const rules = [];
+  for (const l of text.split(/\r?\n/)) {
+    const m = /^(\*(?:\.[\w-]+)?)\s+(.+)$/.exec(l.trim()); if (!m) continue;
+    const at = m[2].split(/\s+/); const on = at.includes('-text') || at.includes('binary') ? false : at.some((x) => /^(?:text(?:=auto)?|eol=(?:lf|crlf))$/.test(x)) ? true : undefined;
+    if (on !== undefined) rules.push({ ext: m[1].slice(1).toLowerCase(), on });
+  }
+  return (name) => { let v; for (const r of rules) if (!r.ext || String(name).toLowerCase().endsWith(r.ext)) v = r.on; return v; };
+}
 function progressText(s) { return String(s).replace(/^([ \t]*[-*][ \t]+)\[[ xX]\]/gm, '$1[ ]').replace(/^\s*(?:进度|已完成|更新时间)[：:].*$/gm, ''); }
 // 先核对真实路径再读内容，目录联接也不能把工作范围扩到项目外。
 function pathStatus(file, root) {
@@ -140,6 +157,7 @@ function fingerprintOne(dir, kind) {
   let crlf = null;
   const objectType = () => format || (format = git(root, ['rev-parse', '--show-object-format']).trim() === 'sha256' ? 'sha256' : 'sha1');
   const normalize = () => (crlf === null ? (crlf = /^(true|input)$/i.test(git(root, ['config', '--get', 'core.autocrlf']).trim())) : crlf);
+  let rules = null; const eol = (n) => { const v = (rules = rules || eolRules(root))(n); return v === undefined ? normalize() : v; };
   const statOnly = !hasGit && names.length > PLAIN_READ_MAX;
   const selected = [...new Set(names)].filter((n) => n && !/(^|\/)(\.vibe|router-data|node_modules|target|build|dist|out)(\/|$)|(^|\/)(secrets\.json|\.env(?:\.[^/]*)?)$/i.test(n)).sort();
   const rows = [];
@@ -161,8 +179,8 @@ function fingerprintOne(dir, kind) {
       // 大文件（8 MB 以上，多半是没忽略的日志、数据库文件、安装包）不读内容，按大小和修改时间算（审核 P18：以前整个读进来，每条命令都慢）
       if (!progress && checked.stat && (statOnly || checked.stat.size > 8 * 1024 * 1024)) { rows.push([n, '大文件:' + checked.stat.size + ':' + Math.floor(checked.stat.mtimeMs)]); continue; }
       let b = fs.readFileSync(f);
-      if (progress) b = Buffer.from(progressText(b.toString('utf8')));
-      else if (normalize() && !b.includes(0)) b = Buffer.from(b.toString('utf8').replace(/\r\n/g, '\n'));
+      if (progress) b = Buffer.from(progressText(lf(b).toString('utf8')));
+      else if (hasGit && eol(n)) b = lf(b);
       rows.push([n, crypto.createHash(objectType()).update('blob ' + b.length + '\0').update(b).digest('hex')]);
     }
     catch (e) { rows.push([n, '缺失']); }
@@ -181,4 +199,4 @@ function fingerprintRaw(dir, kind) {
   if (!parts.length) return first;
   return { root: first.root, hash: hash(JSON.stringify([first].concat(parts).map((p) => [path.relative(first.root, p.root).replace(/\\/g, '/'), p.hash]))), files: first.files.concat(...parts.map((p) => p.files.map((f) => path.relative(first.root, p.root).replace(/\\/g, '/') + '/' + f))) };
 }
-module.exports = { hash, git, exec, checkedGit, status, rootOf, fingerprint, progressText, pathStatus, bumpGitEpoch };
+module.exports = { lf, hash, git, exec, checkedGit, status, rootOf, fingerprint, progressText, pathStatus, bumpGitEpoch };

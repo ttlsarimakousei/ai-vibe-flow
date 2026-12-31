@@ -92,7 +92,7 @@ function materials(opts, change) {
     try {
       const bytes = fs.readFileSync(file); if (bytes.includes(0)) return skip('二进制材料未覆盖');
       const text = new (require('util').TextDecoder)('utf8', { fatal: true }).decode(bytes);
-      if (opts.mode === 'proposal' && change && /^(?:assets|references)[\\/]/.test(path.relative(change.dir, file))) inputs.set(S.normKey(file), { file: path.resolve(file), root: path.resolve(root), hash: W.hash(bytes) });
+      if (opts.mode === 'proposal' && change && /^(?:assets|references)[\\/]/.test(path.relative(change.dir, file))) inputs.set(S.normKey(file), { file: path.resolve(file), root: path.resolve(root), hash: W.hash(W.lf(bytes)) });
       return { text };
     }
     catch (e) { return skip('材料不可读或不是 UTF-8 文本'); }
@@ -229,7 +229,7 @@ function inputsCurrent(inputs) {
     require('./invocation').phase('核对提案审查材料');
     try {
       const checked = W.pathStatus(input.file, input.root);
-      return checked.safe && !checked.missing && checked.stat.size <= 4 * 1024 * 1024 && W.hash(fs.readFileSync(input.file)) === input.hash;
+      return checked.safe && !checked.missing && checked.stat.size <= 4 * 1024 * 1024 && [W.hash(W.lf(fs.readFileSync(input.file))), W.hash(fs.readFileSync(input.file))].includes(input.hash); // 后一个认升级前记的
     } catch (e) { return false; } // 材料不可读不能把旧结论当有效。
   });
 }
@@ -649,7 +649,10 @@ function run(opts) {
     if (!(r.status === 'needs_review' || (!opts.change && fixed))) return Object.assign({}, r, { resolved, next: '登记好了，没有要复审的，这个点处理完了。' });
     opts.decided = decisionsSig(opts.decisions);
   }
-  const out = waitRound(opts);
+  // 这次审什么、为什么（第 98 条）：开审之前算，审完记录就变了。放在结果最前面，模型和看着输出的用户都看得到
+  let what = ''; try { const c = opts.point && changeOf(opts.cwd, opts.change); if (c) what = require('./flow-policy').reviewWhy(c.dir, opts.point); } catch (e) { what = ''; }
+  let out = waitRound(opts);
+  if (what && out && typeof out === 'object') out = Object.assign({ what }, out);
   if (resolved && out && typeof out === 'object') out.resolved = resolved;
   return out;
 }
@@ -897,6 +900,7 @@ function resolve(opts) {
     if (!fixed && changed) throw new Error('当前审查点输入已变化，先重新审查');
     remember();
     S.updateState('review-points', o => { const rec = o[S.normKey(change.dir) + '|' + opts.point]; if (rec && rec.key === r.key) { rec.decisions = decisions.findings; rec.status = refix ? 'needs_review' : 'resolved'; rec.resolvedFingerprint = policy.fingerprint(change.dir, opts.point); rec.at = Date.now(); } });
+    policy.saveInputs(change.dir, opts.point, policy.fingerprint(change.dir, opts.point));
     return { status: refix ? 'needs_review' : 'resolved', count: report.issues.length };
   }
   // 有"修了"的：和带审查点的一样要复审改过的地方，不直接算解决（审核 P34：以前有一条修了就记成已解决）

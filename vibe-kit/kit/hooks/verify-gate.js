@@ -431,7 +431,8 @@ function nextStepTodo(j, cfg, turnId, policy, reviewAsked) {
   const state = B.taskState(task);
   if (state.selfTest && state.selfTest.code) {
     let now = ''; try { now = require('../lib/workspace').fingerprint(root, 'code').hash; } catch (e) { now = ''; }
-    if (now && now !== state.selfTest.code) B.setTaskState(task, { selfTest: null });
+    // 变了的只是合进来的别人的提交：不退回重测（第 98 条）
+    if (now && now !== state.selfTest.code && !require('../lib/brought-in').onlyMerged(state.selfTest.snap)) B.setTaskState(task, { selfTest: null });
   }
   const fresh = B.named(root, task.name) || task;
   const ph = B.phaseFor(j, fresh);
@@ -959,7 +960,13 @@ async function handle(j) {
   // 页面文件（.vue、.html、.css 等）也是代码：人工模式同样问一次是否审查、自测
   // 这一轮最后一次改代码、页面的时间：用户说了不审不测之后又改了，才再问（#220）
   const lastEditAt = Math.max(0, ...calls.filter((c) => isSource(c, CODE) || isSource(c, PAGE)).map((c) => c.at || 0));
-  const stopAsks = policy.stop(j, touchedDirs, codeEdits.length > 0 || calls.some((c) => isSource(c, PAGE)), turnId, quickPending, lastEditAt);
+  // 这一轮改的代码是不是都提交了（第 98 条：提交完再问审查，话里要说清）
+  const committed = () => {
+    try { const W = require('../lib/workspace'); const fs_ = [...new Set(calls.filter((c) => isSource(c, CODE) || isSource(c, PAGE)).map((c) => path.resolve(cwd, fileOf(c))))]; return fs_.length > 0 && fs_.every((f) => { const r = repoRootOf(f); return !!r && !W.status(r).all.includes(path.relative(r, f).split(path.sep).join('/')); }); } catch (e) { if (e && e.code === 'VIBE_HOOK_BUDGET') throw e; return false; }
+  };
+  const stopAsks = policy.stop(j, touchedDirs, codeEdits.length > 0 || calls.some((c) => isSource(c, PAGE)), turnId, quickPending, lastEditAt, committed);
+  // 这次催的审查审什么、为什么：直接给用户看一行，不靠模型转述
+  const tell = stopAsks.tell || [];
   todo.push(...stopAsks);
   try { if (j.session_id) writeState(String(j.session_id) + '-last-stop', { at: Date.now() }); } catch (e) { /* 记不了：探索记录的边界按用户的话算 */ }
   try { todo.push(...nextStepTodo(j, cfg, turnId, policy, stopAsks.length > 0)); Object.assign(cfg, readConfigFor(j)); } catch (e) { hookLog('verify-gate 算大任务下一步出错（不拦）：' + ((e && e.message) || e)); }
@@ -980,7 +987,8 @@ async function handle(j) {
     const ckey = sid + '-commit';
     const once = turnId ? readState(ckey).turnId !== turnId : !j.stop_hook_active;
     // 审查还没审完（报了问题、还没复审到 0 条）：先不催，全部审完再一起提交
-    const reviewing = mine.length ? reviewOpenFor(sid, entries, changes) : false;
+    // 自动模式这次催的是头一回审代码：审完再催提交（第 98 条，和 guard-git 的"先审再提交"一个口径）
+    const reviewing = mine.length ? reviewOpenFor(sid, entries, changes) || (!!cfg.autoMode && !!stopAsks.first) : false;
     if (mine.length && once && !reviewing) {
       const dirty = await uncommitted(mine);
       if (dirty.length) {
@@ -1068,7 +1076,7 @@ async function handle(j) {
   // 表外的 change：能自动补的（在做的大任务里开的）先补，补不了的问归到哪（第 62 条）。别的事都了了再问，不和审查、提交挤在一起
   // 补了的那句提醒跟着这一次的输出走，后面还要拦的也带上（补过就不在表外了，不带就再也说不上）
   let planNoted = false;
-  const withPlanNotes = (o) => { if (planNoted && notices.length && o) o.systemMessage = '[vibe-kit 提醒] ' + notices.join('\n'); return o; };
+  const withPlanNotes = (o) => { const said = tell.map((t) => '[vibe-kit 审查] ' + t + '。').concat(planNoted && notices.length ? ['[vibe-kit 提醒] ' + notices.join('\n')] : []); if (said.length && o) o.systemMessage = said.join('\n'); return o; };
   if (!todo.length && planTouched) {
     planNoted = true;
     try { notices.push(...planUnlistedTodo(planTouched, j)); todo.push(...planRelatedTodo(planTouched, cfg)); } catch (e) { hookLog('verify-gate 问 change 归到哪出错（不拦）：' + ((e && e.message) || e)); if (feedback) feedback.recordHookError('verify-gate（change 归到哪）', j, e); }

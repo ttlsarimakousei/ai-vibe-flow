@@ -24,9 +24,12 @@ const flowKey = (j) => String(j.session_id) + '-flow';
 function changeTested(dir) {
   const r = S.readState(SELFTEST)[S.normKey(dir)];
   if (!r || (r.born && r.born !== S.changeBorn(dir))) return false;
-  try { return r.code === require('./workspace').fingerprint(path.resolve(dir, '../../..'), 'code').hash; } catch (e) { return false; }
+  // 之后变了的只是合进来的别人的提交：不用重测（第 98 条，lib/brought-in.js）
+  try { return r.code === require('./workspace').fingerprint(path.resolve(dir, '../../..'), 'code').hash || require('./brought-in').onlyMerged(r.snap); } catch (e) { return false; }
 }
-function noteChangeTest(dir, code, manual) { S.updateState(SELFTEST, (o) => { o[S.normKey(dir)] = { at: Date.now(), born: S.changeBorn(dir), code, manual: manual || [] }; }); }
+function noteChangeTest(dir, code, manual) { S.updateState(SELFTEST, (o) => { o[S.normKey(dir)] = { at: Date.now(), born: S.changeBorn(dir), code, manual: manual || [], snap: snapOf(path.resolve(dir, '../../..')) }; }); }
+/** 登记自测那一刻每个仓库的样子；算不了给空的，之后照旧只比指纹 */
+function snapOf(root) { try { return require('./brought-in').snapshot(root); } catch (e) { return []; } }
 function dropChangeTest(dirs) { S.updateState(SELFTEST, (o) => { for (const d of dirs) delete o[S.normKey(d)]; }); }
 
 /** 这个会话在流程里动过的、目录还在的 change */
@@ -140,4 +143,4 @@ function autoOnEdit(j) {
   return autoOn(j, '核验时报了问题');
 }
 
-module.exports = { finish, giveUp, stopByUser, answered, autoOn, autoOnEdit, changeTested, noteChangeTest, dropChangeTest, plainDirs, SELFTEST };
+module.exports = { snapOf, finish, giveUp, stopByUser, answered, autoOn, autoOnEdit, changeTested, noteChangeTest, dropChangeTest, plainDirs, SELFTEST };

@@ -431,6 +431,14 @@ function consentIssue(g, st, cfg, docs) {
     return '[vibe-kit] 审查还没收尾：' + what + '。' + next + '。全部修完、验证并审完后一起提交，不逐轮提交。';
   }
   if (current.some((c) => require('./review-runner').inFlight(c.dir))) return '[vibe-kit] 审查还在运行，等结论回来、修完并验证后一起提交。';
+  // 先审再提交（第 98 条，2026-12-31）：开着自动、任务都做完了、代码一次都没审过的，收工一定会催审，先提交的话就成了"提交完又开一轮审查"。
+  // 审过之后再改的不拦：核验期改用户报的问题，改完一处就提交一处（第 25 条）。只看现在在做的变更；只提交需求文档的、早做完的旧变更、
+  // 连续没审成停了的不拦。用户自己说了提交的上面已经放行，自动关着的不拦
+  if (cfg.autoMode && files.some((f) => !require('./apply-scope').NOT_USER_DIRTY.test(f))) {
+    const now = normKey(P.currentChangeDir(j) || (current.length === 1 ? current[0].dir : ''));
+    const due = current.find((c) => normKey(c.dir) === now && P.firstReview(c.dir) && !P.oldDone(j, c.dir));
+    if (due) { const pt = P.firstReview(due.dir); return '[vibe-kit] 先审再提交：' + P.reviewWhy(due.dir, pt) + '。先把这句话告诉用户，再跑 review.js run --change ' + due.name + ' --mode code --point ' + pt + '；审过了（有问题的改完、验证完）和这次的改动一起提交，不用单独再提交一次。'; }
+  }
   const since = require('../hooks/verify-gate').lastCommitAt(root);
   const reviewReady = current.every((c) => { try { return require('../lib/task-types').tasks(c.dir).length > 0; } catch (e) { return false; } }) && current.some((c) => P.reviewable(c.dir, 'code').some((p) => P.settled(c.dir, p) && (P.record(c.dir, p).at || 0) > since));
   // 任务都勾完了（等用户验收、用户报了问题在改）：改完一处就算做完一件事（问题表第 25 条，2026-10-31）。
