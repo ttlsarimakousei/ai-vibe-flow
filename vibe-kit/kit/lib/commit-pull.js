@@ -33,7 +33,20 @@ function fetched(dir, now) {
   if (age > FRESH_MS || age < -5000) return '';
   return st.size ? 'ok' : 'offline';
 }
-const OWN = /自己(?:来|处理|弄|合|解决)|先不提交|别提交|不提交了/;
+/**
+ * 用户说的是他自己处理（那就先不提交）。"自己"前面最近的一个人称是"你""Claude"的，说的是让 Claude 处理，不算
+ * （"你自己处理就行"以前当成用户要自己动手，一直不让提交，2027-01-01）。没写人称的照旧算用户自己；"不用问我，自己处理"是让 Claude 处理，"你不用管了，自己处理"是用户处理
+ */
+function userOwns(text) {
+  const s = String(text); if (/先不提交|别提交|不提交了/.test(s)) return true;
+  const OWN = /自己(?:来|处理|弄|合|解决)/; if (!OWN.test(s)) return false;
+  if (/你(?:先|就)?(?:不用|不要|别|甭)(?:再)?(?:管|动|弄|处理|碰|合)/.test(s)) return true;
+  if (/(?:不用|不要|不必|别)(?:再)?问我|你看着办|你(?:来)?(?:决定|定)|随你/.test(s) && !/我自己/.test(s)) return false;
+  return s.split(/[，,。；;！!？?\n]/).some((x) => {
+    const m = OWN.exec(x); if (!m) return false;
+    const who = x.slice(0, m.index).match(/你|您|它|\bclaude\b|\bai\b|我|咱|俺/gi); return !who || /[我咱俺]/.test(who[who.length - 1]);
+  });
+}
 const timedOut = (e) => !!e && (e.code === 'VIBE_HOOK_BUDGET' || e.code === 'ETIMEDOUT');
 
 /** 这个仓库现在提交之前要不要先拉：返回拦下的话，不用返回 ''。j 是钩子的输入，用来看它合过没有、用户开过口没有 */
@@ -65,16 +78,22 @@ function issue(root, j) {
   if (same) {
     const v = S.lastUserVoice(entries); const later = !!v && (Number(v.at) || 0) > told.at;
     const text = later ? (v.kind === 'answer' ? (v.answers || []).map((x) => String(x.a || '')).join(' ') : String(v.text || '')) : '';
-    if (later && OWN.test(text)) return head + '落后远端 ' + behind + ' 笔，用户说他自己处理：先不提交，等他说好了再提交。';
+    if (later && userOwns(text)) return head + '落后远端 ' + behind + ' 笔，用户说他自己处理：先不提交，等他说好了再提交。';
     // 认得出撞在哪的，用户开过口就行；认不出的（git 报别的错），还要它真的合过一次
     if (later && (both.length || ran(/\bgit\b[\s\S]*\b(?:merge|rebase|pull)\b/, told.at))) return '';
   } else if (sid) S.updateState(sid, (o) => { o[k] = { tip, at: Date.now() }; });
   const ASK = '用提问框告诉用户，选项写"先提交，再合并""这次先不合并，只提交""我自己处理"，用户选了前两个就能提交。不要覆盖、不要 stash、不要 checkout 丢掉改动。';
-  // 项目的提交规范写了要变基的，没推的提交用变基接上去；别的用合并，不动已有的提交
-  let rebase = false; if (ahead) try { const spec = require('./commit-spec').find(root); rebase = !!spec && /rebase|变基/i.test(read(spec.file)); } catch (e) { if (timedOut(e)) throw e; }
-  const merge = C + '-c merge.autostash=false merge --no-edit "@{u}"';
+  // 项目的提交规范写了要变基的，没推的提交用变基接上去；写着不许变基的、拿不准的、没写的用合并，不动已有的提交
+  let rebase = false; if (ahead || both.length) try { const Spec = require('./commit-spec'); const spec = Spec.find(root); rebase = !!spec && Spec.wantsRebase(read(spec.file)); } catch (e) { if (timedOut(e)) throw e; }
+  const merge = C + '-c merge.autostash=false merge --no-edit "@{u}"'; const byRebase = C + 'rebase --autostash "@{u}"（项目的提交规范写了变基）';
   if (both.length) return head + '落后远端 ' + behind + ' 笔，远端也改了你这里没提交的文件：' + both.slice(0, 6).join('、') + (both.length > 6 ? ' 等 ' + both.length + ' 个' : '') + '，现在合不进来。先看远端改了什么（' + C + 'diff "HEAD...@{u}" -- <文件>），' + ASK
-    + '选了先提交再合并的：把撞的这几个也提交上，再 ' + merge + '，冲突逐处合，两边的改动都留着。';
-  return head + '落后远端 ' + behind + ' 笔，先合进来再提交，单独跑这一条：' + (rebase ? C + 'rebase --autostash "@{u}"（项目的提交规范写了变基）' : merge) + '。合完看一眼输出，有冲突先解决；git 报错合不进来的，把报错原文给用户看，' + ASK;
+    + '选了先提交再合并的：把撞的这几个也提交上，再 ' + (rebase ? byRebase : merge) + '，冲突逐处合，两边的改动都留着。';
+  // 两边都有新提交时要做一次真的合并，暂存区里有东西 git 就不肯合，哪怕远端没动那几个文件：先取消暂存（2027-01-01）。
+  // 取消了找不回来的不叫它取消，合不进来照旧问用户：一个文件暂存了一部分、工作区还有别的改动的；只取消了跟踪、文件还留着的（git rm --cached）
+  const staged = ahead && !rebase && st.staged.length && !st.staged.some((f) => st.changed.includes(f) || st.untracked.includes(f));
+  // 原来暂存了哪些写给它，改名、删除的旧文件也在里面：不写的话合完重新 add 会漏（复审 20270101）
+  const all = staged ? names(['diff', '--cached', '--name-only', '--no-renames', '-z']) : []; const kept = all.length ? all : st.staged;
+  const unstage = staged ? '暂存区里有东西合不了，先取消暂存（只动暂存区，文件内容不变）：' + C + 'restore --staged ":/"，再' : '';
+  return head + '落后远端 ' + behind + ' 笔，先合进来再提交，' + unstage + '单独跑这一条：' + (rebase ? byRebase : merge) + '。' + (staged ? '合完把原来暂存的重新 git add，再提交：' + kept.slice(0, 20).join('、') + (kept.length > 20 ? ' 等 ' + kept.length + ' 个（取消之前先用 git diff --cached --name-only 看全）' : '') + '。' : '') + '合完看一眼输出，有冲突先解决；git 报错合不进来的，把报错原文给用户看，' + ASK;
 }
 module.exports = { issue, fetched, gitDirs, FRESH_MS };

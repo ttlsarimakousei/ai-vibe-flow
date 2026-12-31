@@ -3,6 +3,7 @@
  * 每次提交前先拉代码（仓库主人 2026-12-29 定的，lib/commit-pull.js，docs/feedback-20261229-4.md）。远端是临时目录里的裸仓库。
  *   没取过的提交拦下、给出命令；取过了、几笔连着提交的放行；落后的叫它合进来；和没提交的改动撞上了先问用户，用户开过口才放行
  *   照提示一步步做，每种状态都走得到提交成功：pull.rebase、merge.autostash、assume-unchanged、别的脏文件（复审 1—4）
+ *   规范写着不许变基的用合并；用户说"你自己处理"不算他自己处理；暂存过的先取消暂存再合（2027-01-01，对比审查时查出的）
  *   没配远端、没有对应的远端分支、正在解决冲突、连不上远端的不卡住
  * 用法：node dev/test-commit-pull.js [旧版的 vibe-kit 目录]（给了就拿旧版跑，看哪些项不过）
  */
@@ -75,6 +76,26 @@ H.section('落后了：没撞上的合进来，撞上的先问用户，照提示
   const w = hit(); w.s.why(); w.s.answer('这次先不合并，只提交'); H.ok('选"这次先不合并"：放行', !denied(w.s.bash(CM))); const o = hit(); o.s.why(); o.s.answer('我自己处理'); H.ok('选"我自己处理"：不提交（复审 7）', /用户说他自己处理/.test(o.s.why()), o.s.why());
   // 复审 2：git 合不进来、又认不出撞在哪：用户开过口、真合过一次就放行
   const u = setup(); H.git(u.me, ['update-index', '--assume-unchanged', 'src/B.java']); H.write(path.join(u.me, 'src/B.java'), 'class B { int local; }\n'); u.push('src/B.java', 'class B { int mate; }\n'); const su = session(u.me); su.run(['fetch', '-q']); const ru = su.why(); const mu = su.run(MERGE); H.ok('assume-unchanged 的文件撞上：合不进来，提示里写了报错就问用户', /报错合不进来的，把报错原文给用户看/.test(ru) && /int local/.test(src(u.me, 'B.java')) && PULL.test(su.why()), [ru, mu.err]); su.answer('先提交，再合并'); H.ok('用户开过口：放行，不会永远拦着', !denied(su.bash(CM)), su.why());
+}
+
+H.section('规范不许变基、"你自己处理"、暂存过的（2027-01-01）');
+{
+  /** 两边各多一笔：我这边提交了规范，同事改了 B；A 还没提交 */
+  const split = (rule) => { const t = setup(); H.write(path.join(t.me, 'docs/提交规范.md'), '# 提交规范\n\n- `feat`: 新功能\n- `fix`: 修 bug\n- `docs`: 文档\n\n' + rule + '\n'); H.git(t.me, ['add', 'docs']); H.git(t.me, ['commit', '-q', '-m', 'docs: 规范']); t.push('src/B.java', 'class B { int mate; }\n'); const s = session(t.me); s.es.push(...H.tr.ran('Read', { file_path: path.join(t.me, 'docs/提交规范.md') }, 'ok')); s.run(['fetch', '-q']); return Object.assign(t, { s }); };
+  const no = split('禁止使用 git rebase，统一用 merge。'); const rn = no.s.why(); H.ok('规范写着禁止 rebase：叫它合并，不叫它变基', /先合进来/.test(rn) && rn.includes('merge --no-edit "@{u}"') && !/rebase --autostash/.test(rn), rn);
+  const yes = split('不要用 merge，推送前先 rebase。'); H.git(yes.me, ['add', 'src/A.java']); const ry = yes.s.why(); H.ok('规范写着用 rebase、不要用 merge：叫它变基；变基自己会收好暂存的，不用先取消', /rebase --autostash "@\{u\}"/.test(ry) && !/restore --staged/.test(ry), ry);
+
+  // 暂存了远端没改的文件：git 不肯合，照提示取消暂存就能合，走到提交成功
+  const st = split('统一用 merge。'); H.write(path.join(st.me, 'src/C.java'), 'class C {}\n'); H.git(st.me, ['add', 'src/A.java', 'src/C.java']); const raw = H.git(st.me, MERGE); const rs = st.s.why(); const UN = ['restore', '--staged', ':/'];
+  H.ok('暂存过的、两边都有新提交：git 不肯直接合，提示先取消暂存，写明原来暂存了哪些、合完照着重新 add', !/mate/.test(src(st.me, 'B.java')) && rs.includes('restore --staged ":/"，再单独跑这一条：') && /合完把原来暂存的重新 git add，再提交：src\/A\.java、src\/C\.java。/.test(rs), [raw, rs]);
+  st.s.run(UN); st.s.run(MERGE); H.ok('照提示做：合进来了，改过的、新建的文件都在，再提交放行', /mate/.test(src(st.me, 'B.java')) && /int x/.test(src(st.me, 'A.java')) && /class C/.test(src(st.me, 'C.java')) && !denied(st.s.bash(CM)), st.s.why());
+  const mm = split('统一用 merge。'); H.git(mm.me, ['add', 'src/A.java']); H.write(path.join(mm.me, 'src/A.java'), 'class A { int x; int later; }\n'); H.ok('同一个文件暂存了一部分：不叫它取消暂存（会丢掉分好的那部分），报错了问用户', /先合进来/.test(mm.s.why()) && !/restore --staged/.test(mm.s.why()) && /把报错原文给用户看/.test(mm.s.why()), mm.s.why());
+  // 复审 20270101：改名、删除的旧文件也写出来，不然重新 add 时会漏；只取消了跟踪的，取消暂存就找不回来了
+  const mv = split('统一用 merge。'); H.git(mv.me, ['add', 'src/A.java']); H.git(mv.me, ['mv', 'src/A.java', 'src/A2.java']); const rv = mv.s.why(); H.ok('暂存里有改名的：旧文件、新文件都写出来', /再提交：src\/A\.java、src\/A2\.java。/.test(rv), rv);
+  const rm = split('统一用 merge。'); H.git(rm.me, ['checkout', '-q', '--', 'src/A.java']); H.git(rm.me, ['rm', '-q', '--cached', 'src/A.java']); const rr = rm.s.why('git commit -m "feat: 不再跟踪"'); H.ok('git rm --cached 过的：不叫它取消暂存', /先合进来/.test(rr) && !/restore --staged/.test(rr), rr);
+  const ff = setup(); ff.push('src/B.java', 'class B { int mate; }\n'); H.git(ff.me, ['add', 'src/A.java']); const sf = session(ff.me); sf.run(['fetch', '-q']); const rf = sf.why(); sf.run(MERGE); H.ok('本地没有新提交的：暂存着也合得进来，不多说一步', !/restore --staged/.test(rf) && /mate/.test(src(ff.me, 'B.java')) && !denied(sf.bash(CM)), rf);
+
+  for (const [said, go] of [['你自己处理就行', true], ['冲突你自己解决，两边都留着', true], ['你别管，我自己来', false], ['你不用管了，自己处理', false], ['不用问我，自己处理', true], ['自己处理', false]]) { const c = setup(); c.push('src/A.java', 'class A { int mate; }\n'); const s = session(c.me); s.run(['fetch', '-q']); s.why(); s.answer(said); const r = s.why(); H.ok('用户答"' + said + '"：' + (go ? '是让 Claude 处理，放行' : '他自己处理，先不提交'), go ? !denied(s.bash(CM)) : /用户说他自己处理/.test(r), r); }
 }
 
 H.section('几个仓库、commit.js、不该卡住的');
