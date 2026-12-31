@@ -123,12 +123,15 @@ const call = (method, url, body, noHeader) => new Promise((resolve) => {
     H.ok('立即检查：仓库里是 B，这台电脑装着 A', ck.status === 200 && ck.json.update.remote === B && ck.json.update.installed === A && ck.json.update.differs && ck.json.update.lastCheckOk && ck.json.update.routeLabel === '令牌', ck.text);
     const st1 = await call('GET', '/api/kit/remote/status');
     H.ok('问进度的接口不带问题反馈那一块', st1.json && st1.json.update && st1.json.issues === undefined, st1.text);
+    const pagePid = () => readJson(path.join(h.kit, 'state', 'config-page.json')).pid; const pid0 = pagePid();
     const ap = await call('POST', '/api/kit/remote/apply', {});
     H.ok('立即更新：在后台开始了', ap.status === 200 && ap.json.started === true, ap.text);
     // 装完配置页用新代码重起一份，这时连不上是正常的，隔一会儿再问
     let done = false;
     let last = null;
     for (let i = 0; i < 240 && !done; i++) { await H.sleep(1000); last = await call('GET', '/api/kit/remote/status'); done = !!(last.json && last.json.version === B && !last.json.update.running); }
+    // 版本号一换，旧进程也报 B，几秒后才换成新代码重起：等它真的换了再往下，不然重起那一下会断掉后面的请求（2026-12-31 全量回归碰到过）
+    for (let i = 0; i < 60 && !(pagePid() && pagePid() !== pid0 && (await call('GET', '/ui')).status === 200); i++) await H.sleep(500);
     H.ok('装上了 B，配置页换成了新代码，页面又连得上', done && (H.read(path.join(h.kit, 'VERSION')) || '').trim() === B, last && last.text);
     H.ok('更新之后：仓库地址、令牌、开关都还在', readJson(path.join(h.kit, 'gitlab.json')).repo === gl.url && readJson(path.join(h.kit, 'secrets.json')).gitlabToken === UT && readJson(path.join(h.kit, 'config.json')).autoUpdate === 'notify');
     const ap2 = await call('POST', '/api/kit/remote/apply', {});

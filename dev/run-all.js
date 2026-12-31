@@ -193,7 +193,7 @@ const after = windows();
 const newWin = after.filter((w) => !before.includes(w));
 const left = temps();
 console.log('');
-console.log('合计：' + rows.length + ' 套，通过 ' + rows.reduce((n, r) => n + r.pass, 0) + ' 项，失败 ' + rows.reduce((n, r) => n + r.fail, 0) + ' 项');
+console.log('合计：' + rows.length + ' 套，通过 ' + rows.reduce((n, r) => n + r.pass, 0) + ' 项，失败 ' + rows.reduce((n, r) => n + r.fail, 0) + ' 项' + (() => { const c = rows.filter((r) => !r.ok && !r.fail); return c.length ? '；另有 ' + c.length + ' 套中途崩了，没数进去：' + c.map((r) => r.name).join('、') : ''; })());
 console.log('桌面上多出来的窗口：' + (newWin.length ? newWin.join('、') : '没有'));
 console.log('临时目录里留下的测试目录：' + (left.length ? left.join('、') : '没有'));
 console.log('用时：' + fmt((Date.now() - t0) / 1000) + '（' + phaseTimes.join('；') + '）');
