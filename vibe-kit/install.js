@@ -263,30 +263,38 @@ const isOurHook = (h) => isObj(h) && (String(h.command || '').includes(HOOK_MARK
  * Claude Code 自带的"自动记忆"：模型自己往 ~/.claude/projects/<项目>/memory/ 里记东西，索引每个请求都带着，条数不受套件控制；
  * 它的说明文字也每个请求都占系统提示（实测 2.1.120 占 1.2 万字符，2.1.259 占 2300 字符）。套件有自己的经验规则（lib/lessons.js），
  * 默认把它关掉：在 settings.json 的 env 里写 CLAUDE_CODE_DISABLE_AUTO_MEMORY=1（2.1.120、2.1.259、2.1.283 实测都认）。
- * 这一项跟着配置页的开关走（config.json 的 autoMemory：off 关掉 / on 不管它）：
- *   off：settings.json 里没有就加上，记成自己加的（卸载时收回）；你自己写了别的值就不动
- *   on ：是自己加的就去掉；你自己写的不动
- * 已经记下的记忆文件不删，只是不再加载。要重新打开 Claude Code 才生效。返回 added / removed / kept / user / none
+ * 只在你改配置页那个开关的时候动它（config.json 的 autoMemory：off 关掉 / on 不管它），更新、重装、保存别的开关都不加也不删；
+ * 你在 settings.json 里手动删了的不再加，开关跟着改成"不管它"（仓库主人 2026-12-31 定的，问题表第 100 条）。怎么认的见 kit/lib/auto-memory.js。
+ * 你自己写了别的值就不动；套件加的卸载时收回。
+ * 已经记下的记忆文件不删，只是不再加载。要重新打开 Claude Code 才生效。返回 added / removed / kept / user / dropped / none
  */
-const AUTO_MEMORY_ENV = 'CLAUDE_CODE_DISABLE_AUTO_MEMORY';
 function applyAutoMemory(s, man) {
-  const off = kitConfig().autoMemory !== 'on';
+  const AM = require(FROM_PACKAGE ? path.join(SRC, 'kit', 'lib', 'auto-memory.js') : path.join(KIT, 'lib', 'auto-memory.js'));
+  const cfg = kitConfig();
   const env = isObj(s.env) ? s.env : {};
-  const cur = env[AUTO_MEMORY_ENV];
-  const ours = cur !== undefined && man.env[AUTO_MEMORY_ENV] !== undefined && String(cur) === String(man.env[AUTO_MEMORY_ENV]);
-  if (off) {
-    if (cur === undefined) { env[AUTO_MEMORY_ENV] = '1'; s.env = env; man.env[AUTO_MEMORY_ENV] = '1'; return 'added'; }
+  const cur = env[AM.ENV];
+  if (AM.dropped(env, cfg, man)) {
+    // 开关没改成（config.json 读不懂、写不了）：清单照旧，下次还认得出是你删的，照样不加
+    if (setKitConfig({ autoMemory: 'on' })) { delete man.env[AM.ENV]; man.autoMemoryWant = 'on'; }
+    return 'dropped';
+  }
+  const ours = cur !== undefined && man.env[AM.ENV] !== undefined && String(cur) === String(man.env[AM.ENV]);
+  man.autoMemoryWant = AM.want(cfg, man);
+  if (man.autoMemoryWant === 'off') {
+    if (cur === undefined) { env[AM.ENV] = '1'; s.env = env; man.env[AM.ENV] = '1'; return 'added'; }
     if (ours) return 'kept';
-    delete man.env[AUTO_MEMORY_ENV];
+    delete man.env[AM.ENV];
     return 'user';
   }
-  if (ours) { delete env[AUTO_MEMORY_ENV]; if (Object.keys(env).length) s.env = env; else delete s.env; delete man.env[AUTO_MEMORY_ENV]; return 'removed'; }
+  delete man.env[AM.ENV];
+  if (ours) { delete env[AM.ENV]; if (Object.keys(env).length) s.env = env; else delete s.env; return 'removed'; }
   return cur === undefined ? 'none' : 'user';
 }
 function autoMemoryNote(r) {
-  if (r === 'added') console.log('  [OK] Claude Code 自带的"自动记忆"已关掉（套件用经验规则代替它；已经记下的记忆文件没删）。重新打开 Claude Code 后生效；想用回它，在配置页"经验规则"里改');
+  if (r === 'added') console.log('  [OK] Claude Code 自带的"自动记忆"已关掉（套件用经验规则代替它；已经记下的记忆文件没删）。重新打开 Claude Code 后生效；想用回它，在配置页"经验规则"里改，或者把 settings.json 里的 CLAUDE_CODE_DISABLE_AUTO_MEMORY 那一行删掉，套件不再加');
+  else if (r === 'dropped') console.log('  [OK] settings.json 里的 CLAUDE_CODE_DISABLE_AUTO_MEMORY 你删了，不再加：配置页"经验规则"里的"自动记忆"跟着改成"不管它"');
   else if (r === 'removed') console.log('  [OK] Claude Code 自带的"自动记忆"已恢复。重新打开 Claude Code 后生效');
-  else if (r === 'user') console.log('  [!] settings.json 里你自己设了 ' + AUTO_MEMORY_ENV + '，没动它');
+  else if (r === 'user') console.log('  [!] settings.json 里你自己设了 CLAUDE_CODE_DISABLE_AUTO_MEMORY，没动它');
 }
 /**
  * 自动压缩的窗口（config.json 的 autoCompactPercent，默认 70；0 = 不管，照 Claude Code 自己的）。
@@ -469,14 +477,14 @@ function mergeSettings(s, remove, hooksOnly) {
   if (hooksOnly) {
     // --sync（配置页保存开关时走这里）：自动记忆的开关也跟着走
     const man0 = readManifest();
+    const manBefore = JSON.stringify(man0);
     if (isObj(s.statusLine) && String(s.statusLine.command || '').includes('vibe-kit/statusline.js')) s.statusLine.command = kitCommand('statusline.js');
     const am = applyAutoMemory(s, man0);
     const ac = applyAutoCompact(s, man0, false);
-    const manBefore = JSON.stringify(man0.disableAutoMode);
     const cm = applyCcAutoMode(s, man0, false);
     if (JSON.stringify(s) !== before) { backup(SETTINGS, 'settings.json'); writeAtomic(SETTINGS, JSON.stringify(s, null, 2) + '\n'); console.log('  [OK] settings.json 里的钩子' + (am === 'added' || am === 'removed' ? '、自动记忆的设置' : '') + (ac === 'set' || ac === 'removed' ? '、自动压缩的窗口' : '') + (cm === 'added' || cm === 'removed' ? '、Claude Code 自带的自动模式' : '') + '已更新'); }
-    if (am === 'added' || am === 'removed' || ac !== 'kept' || manBefore !== JSON.stringify(man0.disableAutoMode)) { try { saveManifest(man0); } catch (e) { /* 记不了：卸载时这一项就留着 */ } }
-    if (am === 'added' || am === 'removed') autoMemoryNote(am);
+    if (JSON.stringify(man0) !== manBefore) { try { saveManifest(man0); } catch (e) { /* 记不了：卸载时这一项就留着 */ } }
+    if (am !== 'user') autoMemoryNote(am);
     autoCompactNote(ac, s);
     if (cm === 'added') ccAutoModeNote(cm);
     return null;
@@ -616,6 +624,19 @@ const PROPOSAL_COMMIT = '同一套 proposal、specs、design、tasks 和用例�
 const COMMIT_RHYTHM_TEXT = PROPOSAL_COMMIT + ' 实施按提交方式提交；归档、验收节点单独保留，用户说了推送才 push。';
 function kitConfig() {
   try { let t = fs.readFileSync(path.join(KIT, 'config.json'), 'utf8'); if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1); return JSON.parse(t) || {}; } catch (e) { return {}; }
+}
+/** 改 config.json 里的几项，别的原样留着。读不懂、写不了返回 false，文件不动 */
+function setKitConfig(patch) {
+  const file = path.join(KIT, 'config.json');
+  let lock = null;
+  // 和配置页保存用同一把锁（kit-api.js 的 mergeConfig）；拿不到也写
+  try { lock = require(path.join(KIT, 'lib', 'state-store.js')).acquire(file + '.lock', { waitMs: 3000 }); } catch (e) { lock = null; }
+  try {
+    const c = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    if (!isObj(c)) return false;
+    writeAtomic(file, JSON.stringify(Object.assign(c, patch), null, 2) + '\n');
+    return true;
+  } catch (e) { return false; } finally { if (lock) lock.release(); }
 }
 function commitMode() { const m = kitConfig().commitMode; return COMMIT_MODE_TEXT[m] ? m : 'off'; }
 function seePageMode() { return kitConfig().autoSeePage === false ? 'off' : 'on'; }

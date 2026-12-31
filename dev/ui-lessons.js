@@ -94,7 +94,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     H.ok('乱填的数不收，保持原值', sv2.json.config.lessonThreshold === 3 && sv2.json.config.lessonMaxPerGroup === 8 && sv2.json.config.lessons === 'on', sv2.text);
     const st = JSON.parse(H.read(path.join(h.cfg, 'settings.json')) || '{}');
     H.ok('保存后"自动记忆"那一项写进了假用户目录的 settings.json', st.env && st.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY === '1', { st, out: sv2.json.output });
-    await call('POST', '/api/kit/config', { lessonThreshold: 2, lessonMaxPerGroup: 10, lessonMaxChars: 120 });
+    // 问题表第 100 条：手动删了 settings.json 里那一行，页面跟着变，保存别的不补回来，在页面上选回"关掉"才加
+    const sf = path.join(h.cfg, 'settings.json');
+    const memEnv = () => (JSON.parse(H.read(sf)).env || {}).CLAUDE_CODE_DISABLE_AUTO_MEMORY;
+    const dropMem = () => { const s = JSON.parse(H.read(sf)); delete s.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY; fs.writeFileSync(sf, JSON.stringify(s, null, 2) + '\n'); };
+    dropMem();
+    H.ok('手动删了：打开配置页就显示"不管它"', (await call('GET', '/api/kit')).json.config.autoMemory === 'on');
+    const back = await call('POST', '/api/kit/config', { autoMemory: 'off' });
+    H.ok('这时在页面上选"关掉"：照选的加上', back.json.config.autoMemory === 'off' && memEnv() === '1', [back.json, memEnv()]);
+    dropMem();
+    const other = await call('POST', '/api/kit/config', { lessonThreshold: 2, lessonMaxPerGroup: 10, lessonMaxChars: 120 });
+    H.ok('手动删了再保存别的开关：不补回来，返回的开关是"不管它"', memEnv() === undefined && other.json.config.autoMemory === 'on' && other.json.config.lessonThreshold === 2, [other.json.config, memEnv()]);
+    await call('POST', '/api/kit/config', { autoMemory: 'off' });
+    await call('POST', '/api/kit/local', { notes: '' });
+    H.ok('保存本机环境：不删套件加着的', memEnv() === '1', memEnv());
     // 给页面看的：再攒一条等确认的
     H.setConfig(h, Object.assign(JSON.parse(H.read(path.join(h.kit, 'config.json'))), { lessonThreshold: 1 }));
     add(A, 'web/src/views/Order.vue', '弹窗关闭时要清掉表单校验状态：不清的话下次打开还带着上次的红字', 'fix-dialog 1.1');

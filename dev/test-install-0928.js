@@ -65,6 +65,57 @@ H.section('配置页改开关（走 --sync）');
   H.ok('再同步一次：settings.json 不变', /全局约定没有变化/.test(r3.out) && !/settings\.json 里的钩子/.test(r3.out), r3.out);
 }
 
+// 问题表第 100 条（2026-12-31）：以前开关是"关掉"、settings.json 里没有就补上，手动删了的每次更新、每保存一次配置页都补回来
+H.section('手动删了就不再加，套件也不自己删');
+{
+  const d = freshHome('inst-del'); roots.push(d.root);
+  const sync = () => H.node(d, path.join(d.kit, 'install.js'), ['--sync'], { cwd: d.root });
+  const has = () => !!(settings(d).env && ENV in settings(d).env);
+  const drop = () => { const s = settings(d); delete s.env[ENV]; fs.writeFileSync(path.join(d.cfg, 'settings.json'), JSON.stringify(s, null, 2) + '\n'); };
+  const put = (v) => { const s = settings(d); s.env = Object.assign({}, s.env, { [ENV]: v }); fs.writeFileSync(path.join(d.cfg, 'settings.json'), JSON.stringify(s, null, 2) + '\n'); };
+  H.ok('装上了，加着', install(d, H.SRC).code === 0 && settings(d).env[ENV] === '1');
+  setCfg(d, { tmpKeepDays: 9 });
+  drop();
+  const r1 = sync();
+  H.ok('删了以后保存别的开关：不补', r1.code === 0 && !has(), r1.out + JSON.stringify(settings(d).env));
+  H.ok('开关跟着变成"不管它"，别的开关没动', config(d).autoMemory === 'on' && config(d).tmpKeepDays === 9, config(d));
+  H.ok('说了一句不再加', /你删了，不再加/.test(r1.out), r1.out);
+  H.ok('清单里不再算套件加的', !(ENV in (manifest(d).env || {})), manifest(d).env);
+  const r2 = install(d, H.SRC);
+  H.ok('重装一次：照样不补', r2.code === 0 && !has() && config(d).autoMemory === 'on', r2.out);
+  put('1');
+  sync(); install(d, H.SRC);
+  H.ok('你自己又写回来的：套件不删', settings(d).env[ENV] === '1' && !(ENV in (manifest(d).env || {})), [settings(d).env, manifest(d).env]);
+  drop();
+  setCfg(d, { autoMemory: 'off' });
+  const r3 = sync();
+  H.ok('在配置页改回"关掉"：加上', r3.code === 0 && settings(d).env[ENV] === '1' && manifest(d).env[ENV] === '1', r3.out);
+  drop();
+  const r4 = install(d, H.SRC);
+  H.ok('删了以后直接更新（没经过配置页）：不补', r4.code === 0 && !has() && config(d).autoMemory === 'on', r4.out);
+  // 删了，又在页面上选了"不管它"，再选"关掉"：听最后选的
+  setCfg(d, { autoMemory: 'off' }); sync(); drop();
+  setCfg(d, { autoMemory: 'on' }); sync();
+  H.ok('删了又选"不管它"：没有', !has());
+  setCfg(d, { autoMemory: 'off' }); sync();
+  H.ok('再选"关掉"：加上', has() && config(d).autoMemory === 'off', [settings(d).env, config(d).autoMemory]);
+  // 老版本装的清单里没有 autoMemoryWant
+  { const m = manifest(d); delete m.autoMemoryWant; fs.writeFileSync(path.join(d.kit, 'installed.json'), JSON.stringify(m, null, 2) + '\n'); }
+  install(d, H.SRC);
+  H.ok('老版本加的、没删过的：升级后照旧', settings(d).env[ENV] === '1' && config(d).autoMemory === 'off');
+  { const m = manifest(d); delete m.autoMemoryWant; fs.writeFileSync(path.join(d.kit, 'installed.json'), JSON.stringify(m, null, 2) + '\n'); }
+  drop();
+  install(d, H.SRC);
+  H.ok('老版本加的、升级前删了的：升级不补', !has() && config(d).autoMemory === 'on');
+  // config.json 读不懂：开关改不成，照样不补
+  setCfg(d, { autoMemory: 'off' }); sync(); drop();
+  fs.writeFileSync(path.join(d.kit, 'config.json'), '{ 坏的');
+  const r5 = sync(); const r6 = sync();
+  H.ok('config.json 读不懂时：不补，文件原样', r5.code === 0 && r6.code === 0 && !has() && H.read(path.join(d.kit, 'config.json')) === '{ 坏的', r6.out + JSON.stringify(settings(d).env));
+  const un = H.node(d, path.join(d.kit, 'install.js'), ['--uninstall'], { cwd: d.root });
+  H.ok('卸载得掉', un.code === 0 && !has(), un.out);
+}
+
 H.section('用户自己设过这一项的：不动');
 {
   const u = freshHome('inst-user'); roots.push(u.root);

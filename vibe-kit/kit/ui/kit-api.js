@@ -45,6 +45,8 @@ function cleanLocal(x) {
 /** 清洗配置。base 是"不合法时用什么"：不给就是默认值；保存时给文件里现在的值，传进来的乱写的项保持原样，不会被改回默认 */
 /** 套件用的是自带的 Node 还是电脑上的（lib/own-node.js 的 info）。"用套件自带的 Node"那个开关下面显示 */
 function nodeInfo(kitDir) { try { return require(path.join(kitDir, 'lib', 'own-node.js')).info(); } catch (e) { return null; } }
+/** settings.json 里关自动记忆的那一行是不是手动删了、开关还没跟着改过来（lib/auto-memory.js） */
+function memoryDropped(kitDir) { try { return require(path.join(kitDir, 'lib', 'auto-memory.js')).droppedIn(kitDir); } catch (e) { return false; } }
 /** 自带的 OpenSpec 是哪一版、这台电脑能不能用（Node 版本够不够）。"套件说明"页上显示 */
 function openspecInfo(kitDir) {
   try { const O = require(path.join(kitDir, 'lib', 'openspec.js')); const i = O.info(); return i ? { version: i.version, node: i.node, usable: O.usable() } : null; } catch (e) { return null; }
@@ -245,6 +247,8 @@ async function handle(method, url, body, kitDir) {
   const installed = fs.existsSync(path.join(kitDir, 'install.js'));
   if (method === 'GET' && url === '/api/kit') {
     const config = cleanConfig(readJson(configFile, DEFAULT_CONFIG));
+    // 手动删了的，等下次同步安装器才改开关：先照改过之后的显示
+    if (memoryDropped(kitDir)) config.autoMemory = 'on';
     // 文件里放松了保护、封条里没有（不是经配置页、安装器改的）：钩子按安全的值算，这里提醒用户核对后保存一次
     const seal = readJson(path.join(kitDir, 'state', 'config-seal.json'), {});
     const tampered = [];
@@ -265,11 +269,15 @@ async function handle(method, url, body, kitDir) {
   // 别的开关不会被页面打开时的旧值改回去。有的开关要重新生成全局约定、重新登记钩子才生效（全自动模式、钩子跑的方式、自动记忆），所以保存后同步一次
   if (method === 'POST' && url === '/api/kit/config') {
     const inc = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+    // 手动删了那一行、又在页面上选回"关掉"：先让安装器把"删了"认下来，不然它分不清这次是你要关，还是上次删的
+    if (inc.autoMemory === 'off' && memoryDropped(kitDir)) await sync(kitDir);
     const { cur, c } = mergeConfig(kitDir, inc);
     // 封条：全自动这几个开关只认这里和安装器改的，钩子拿它对照（见套件 lib/session-config.js 的 readConfigRaw）
     try { fs.mkdirSync(path.join(kitDir, 'state'), { recursive: true }); fs.writeFileSync(path.join(kitDir, 'state', 'config-seal.json'), JSON.stringify({ autoMode: c.autoApply === true, autoApply: c.autoApply === true, autoRequirements: c.autoRequirements === true, at: Date.now() })); } catch (e) { /* 记不了就按安全的值算 */ }
     auditLog(kitDir, cur, c);
     const r = await sync(kitDir);
+    // 同步时认出你手动删了那一行，开关会跟着改：页面拿改过之后的
+    c.autoMemory = cleanConfig(readJson(configFile, DEFAULT_CONFIG)).autoMemory;
     return { ok: true, synced: r.ok, output: r.output, config: c };
   }
   // 问题反馈：列表，每条带着上报了没有（对上的议题编号和链接）。2026-10-01 起在"更新和上报"那一页显示；导出汇总、清空去掉了：
