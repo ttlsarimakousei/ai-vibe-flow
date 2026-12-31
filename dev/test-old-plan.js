@@ -169,7 +169,7 @@ H.section('/vk-resume <变更名> 切当前 change');
   change(q, 'real-c', 1, 1); change(q, 'unlisted-c', 1, 1);
   const k = session(q, '/vk-resume');
   const r2 = resume(k, 'unlisted-c');
-  H.ok('表外的：先补进 plan.md（第 55 条），切得过去，能打勾', /\|\s*\|\s*unlisted-c\s*\|/.test(H.read(path.join(q, 'openspec', 'plan.md'))) && /切到 unlisted-c/.test(said(r2)) && S.flowState(k).current === 'unlisted-c' && !tick(k, 'unlisted-c', 2), [said(r2), tick(k, 'unlisted-c', 2)]);
+  H.ok('表外的、和大任务没关系：不进表（第 97 条），切得过去，能打勾', !/unlisted-c/.test(H.read(path.join(q, 'openspec', 'plan.md'))) && /切到 unlisted-c/.test(said(r2)) && S.flowState(k).current === 'unlisted-c' && !tick(k, 'unlisted-c', 2), [said(r2), tick(k, 'unlisted-c', 2)]);
   const none = resume(session(q, '/vk-resume'), 'no-such');
   H.ok('没有这个名字：说没找到，列出来', /没找到 no-such/.test(said(none)) && /大任务名或变更名/.test(said(none)), said(none));
   S.setFlow(k, false, '测试');
@@ -217,11 +217,11 @@ H.section('切 change 的指针：不能挡后面的大任务（复审 R1、R2�
 
   const t4 = project(null);
   newPlan(t4, '导出', ['c1']);
-  change(t4, 'c1', 1, 1); change(t4, 'solo-c', 1, 1);
+  change(t4, 'c1', 1, 1); H.write(path.join(change(t4, 'solo-c', 1, 1), 'proposal.md'), '## Why\n接着 c1 做。\n');
   const q = session(t4, '/vk-resume');
   resume(q, 'c1');
   H.ok('（接回大任务）', S.flowState(q).task === '导出');
-  H.ok('接回时表外的 solo-c 补进了表（第 55 条）', /\|\s*\|\s*solo-c\s*\|/.test(H.read(path.join(t4, 'openspec', 'plan.md'))));
+  H.ok('接回时表外的、提到 c1 的 solo-c 补进了表（第 55、97 条）', /\|\s*\|\s*solo-c\s*\|/.test(H.read(path.join(t4, 'openspec', 'plan.md'))));
   A.grant(q, '开工 solo-c', '', {});
   H.ok('开工 solo-c：它已经在表里，归大任务 导出', (B.forSession(q) || {}).name === '导出', [S.flowState(q).task, S.flowState(q).current]);
   A.grant(q, '开工 c1', '', {});

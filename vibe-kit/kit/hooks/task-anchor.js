@@ -111,12 +111,12 @@ function resumeOutside(j, c, S) {
   // 接回就开工、还没开着自动的：直接开（2026-11-18 实施一律自动，以前开工前问一次自动还是人工）
   if (stage === 'apply' && !done && S.sessionAuto(j) !== true) { try { require('../lib/auto-run').autoOn(j, '/vk-resume 接回开工'); } catch (e) { /* 记不了：照人工 */ } }
   const step = finished ? FINISHED_STEP : stage === 'apply' ? '接着做任务（自动实施）' : list.length ? '先把需求整套审过（review.js run --change ' + c.name + ' --mode proposal --point tasks，不用问用户），改到过了再问开不开始实施' : '写需求（一次写到 tasks）';
-  return { user: '[vibe-kit] 切到 ' + c.name + '（不在 plan.md 的表里）：做到 ' + done + '/' + list.length + '。下一步：' + step + '。', model: '用户敲了 /vk-resume ' + c.name + '，切到这个变更（不在 plan.md 的表里），做到 ' + done + '/' + list.length + '。先读它的文档，再' + step + '。提交、推送、归档的许可不恢复，照常按提交方式和用户的话来。' + linkHints(j, S) };
+  return { user: '[vibe-kit] 切到 ' + c.name + '（不归哪个大任务）：做到 ' + done + '/' + list.length + '。下一步：' + step + '。', model: '用户敲了 /vk-resume ' + c.name + '，切到这个变更（不归哪个大任务），做到 ' + done + '/' + list.length + '。先读它的文档，再' + step + '。提交、推送、归档的许可不恢复，照常按提交方式和用户的话来。' + linkHints(j, S) };
 }
 const FINISHED_STEP = '任务都勾完了、还没归档，等用户说要做什么（改问题、补任务、核验、归档），不要自己接着做别的';
 /** 切完之后顺带问：没归到大任务、可能是一件事的 change（第 61 条）。不在选 change 的提问框之前问，答案会混 */
 function linkHints(j, S) {
-  try { if (S.readConfigFor(j).autoSession === true) return ''; const out = S.changeRoots(j.cwd || process.cwd()).map((r) => require('../lib/plan-link').groupHint(path.dirname(r))).filter(Boolean); return out.length ? '\n' + out.join('\n') : ''; } catch (e) { return ''; }
+  try { if (S.readConfigFor(j).autoSession === true) return ''; const out = S.changeRoots(j.cwd || process.cwd()).flatMap((r) => { const Link = require('../lib/plan-link'); return [Link.tidyHint(path.dirname(r)), Link.groupHint(path.dirname(r))]; }).filter(Boolean); return out.length ? '\n' + out.join('\n') : ''; } catch (e) { return ''; }
 }
 /**
  * /vk-resume：接回没做完的大任务（用户 2026-11-03 定的）。阶段从文件算；死机前开着自动就接着开；提交、推送、归档的许可不恢复。
@@ -133,7 +133,7 @@ function resumeTask(j) {
   const S = require('../lib/session'); const B = require('../lib/big-task');
   const typed = String(m[1] || '').trim();
   if (!typed) return resumeAsk(j, S);
-  // 表外的 change 先补进 plan.md：补进这个会话在做的大任务，没有就按规矩挑（第 55 条）
+  // 表外的、和大任务有关系的 change 先补进 plan.md：补进这个会话在做的大任务，没有就按规矩挑（第 55、97 条）。没关系的照样切得过去，走 resumeOutside
   try { const cur = B.forSession(j); for (const root of S.changeRoots(j.cwd || process.cwd())) S.planAddUnlisted(path.dirname(root), { prefer: cur ? cur.name : '' }); } catch (e) { /* 补不了照旧 */ }
   const all = B.tasks(j.cwd || process.cwd());
   // 不分大小写；后面多写了话（/vk-resume c2 继续做）认第一个词

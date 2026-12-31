@@ -495,12 +495,14 @@ function nextStepTodo(j, cfg, turnId, policy, reviewAsked) {
 // 这一轮动过、却不在计划表里的变更：补成表里普通的一行（第 55 条，2026-11-04 起；以前只提醒用户让 Claude 加一行）
 function planUnlistedTodo(touched, j) {
   const out = [];
-  let prefer = ''; try { const t = require('../lib/big-task').forSession(j); prefer = t ? t.name : ''; } catch (e) { prefer = ''; }
+  // 这个会话真的在做、还没做完的大任务：做的时候开的直接算它的（第 62 条）。只是项目里只剩这一个大任务的不算（第 97 条），要认得出关系才补
+  let prefer = ''; let inTask = ''; let note = '';
+  try { const B = require('../lib/big-task'); const t = B.forSession(j); prefer = t ? t.name : ''; const w = B.workingOn(j); if (w && ['explore', 'plan', 'apply'].includes(B.phaseOf(w).phase)) { inTask = w.name; const c = B.phaseOf(w).change; note = c ? '做 ' + c + ' 时开的' : ''; } } catch (e) { prefer = ''; inTask = ''; }
   for (const [, a] of touched) {
     const osDir = path.join(a.root, 'openspec');
     const unlisted = planUnlisted(osDir);
     if (!unlisted || !unlisted.includes(a.name)) continue;
-    const add = require('../lib/session').planAddUnlisted(osDir, { prefer, names: [a.name] });
+    const add = require('../lib/session').planAddUnlisted(osDir, { prefer: inTask || prefer, inTask, note, names: [a.name] });
     if (add.added.length) out.push('变更 ' + a.name + ' 不在计划表里，补进了 ' + path.join(osDir, 'plan.md') + (add.task ? '（大任务 ' + add.task + '）' : '') + '。');
   }
   return out;

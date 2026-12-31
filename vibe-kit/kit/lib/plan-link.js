@@ -4,6 +4,8 @@
  *   第 61 条：流程改版前留下的几个 change 没有大任务：找出可能是一件事的几组，问要不要归成一个大任务。
  *   第 62 条：没有在做的大任务时开了新 change：找相关的旧大任务，问归到哪个。做到一半开的照旧自动补进在做的大任务（planAddUnlisted）。
  * 线索三个：名字前缀相同、文档里互相提到、任务改同一批文件。脚本只给线索，起名字和判断是模型的事，定不定是用户的事。
+ *   第 97 条（2026-12-31）：哪些变更算这个大任务的（belongs、outsiders）。旧版本把项目里没归档的变更全补进了唯一的大任务，这种行不算它的，
+ *   问用户要不要移出去（tidyHint）。认关系只看两样：探索记录里点了名；它的文档提到这个大任务里的变更。名字前缀、改同一个文件太松，不用
  * 问过的按内容记（state/plan-link.json），用户说不归就不再问。只读文件、不调 git。
  */
 const fs = require('fs');
@@ -98,6 +100,64 @@ function relatedTasks(osDir, name) {
   }
   return [...best.values()].sort((a, b) => b.why.length - a.why.length).slice(0, 3);
 }
+/** 这个大任务的探索记录全文（小写）。没写探索记录的给 '' */
+function exploreText(osDir, plan, task) { const s = plan.sections.find((x) => x.name === task); return s && s.explore ? read(path.resolve(osDir, s.explore)).toLowerCase() : ''; }
+/** names 里和 sure 有关系的：探索记录点了名，或者它的文档提到 sure 里的（一个接一个地认，直到没有新的） */
+function joined(osDir, explore, sure, names) {
+  const got = names.filter((n) => mentions(explore, n)); let left = names.filter((n) => !got.includes(n));
+  const docs = new Map(left.map((n) => { const i = infoOf(osDir, n); return [n, i ? i.text : '']; }));
+  for (let known = sure.concat(got); left.length;) {
+    const more = left.filter((n) => known.some((k) => mentions(docs.get(n), k)));
+    if (!more.length) break;
+    got.push(...more); left = left.filter((n) => !more.includes(n)); known = more;
+  }
+  return got;
+}
+/** 表外的这几个 change 里，算得上这个大任务的（planAddUnlisted 用） */
+function belongs(osDir, plan, task, names) {
+  return joined(osDir, exploreText(osDir, plan, task), plan.rows.filter((r) => r.task === task).map((r) => r.name), names);
+}
+/**
+ * 大任务的表里不算它的行：目录在（或归档了）、状态填着、模块和说明都空着（套件自动补的就是这个样子），又认不出关系的。
+ * 状态也空着的是建大任务时写的，算它的；没写探索记录的老任务不判；一行认得准的都没有时不判。返回名字
+ */
+function outsiders(osDir, plan, task) {
+  return require('./invocation').memo('plan-outsiders|' + normKey(osDir) + '|' + task, () => {
+    try {
+      const sec = plan.sections.find((x) => x.name === task);
+      const rows = plan.rows.filter((r) => r.task === task);
+      if (!sec || !sec.explore || rows.length < 2) return [];
+      const bare = (r) => r.status && !r.cells.some((x, i) => i !== r.cols.change && i !== r.cols.status && x);
+      const doubt = rows.filter(bare).map((r) => r.name);
+      if (!doubt.length) return [];
+      const explore = exploreText(osDir, plan, task);
+      const open = doubt.filter((n) => !mentions(explore, n));
+      if (!open.length || open.length === rows.length) return [];
+      // 要读这些变更的文档：状态栏、每个钩子都会问到，结果记两分钟（计划表、探索记录变了就重算）
+      const stamp = (f) => { try { const s = fs.statSync(f); return s.size + ':' + Math.round(s.mtimeMs); } catch (e) { return ''; } };
+      const key = normKey(osDir) + '|' + task; const sig = stamp(plan.file) + '|' + stamp(path.resolve(osDir, sec.explore));
+      const hit = readState('plan-outsiders')[key];
+      if (hit && hit.sig === sig && Date.now() - (Number(hit.at) || 0) < 2 * 60000) return hit.names || [];
+      const real = open.filter((n) => infoOf(osDir, n));
+      const own = joined(osDir, explore, rows.map((r) => r.name).filter((n) => !open.includes(n)), real);
+      const names = real.filter((n) => !own.includes(n));
+      updateState('plan-outsiders', (o) => { o[key] = { sig, names, at: Date.now() }; });
+      return names;
+    } catch (e) { return []; }
+  });
+}
+/** 第 97 条的提示：大任务的表里混着无关变更、没问过的，给模型一段话让它问用户，没有给 '' */
+function tidyHint(osDir) {
+  const plan = readPlan(osDir); if (!plan) return '';
+  const out = [];
+  for (const s of plan.sections) {
+    const names = outsiders(osDir, plan, s.name);
+    if (!names.length || !firstAsk(normKey(osDir) + '|tidy|' + s.name + '|' + names.slice().sort().join(','))) continue;
+    const cmd = tool() + ' tidy --task "' + s.name + '" --project "' + path.dirname(osDir).split(path.sep).join('/') + '"';
+    out.push('大任务 ' + s.name + ' 的表里有 ' + names.length + ' 个变更看着和它没关系：' + names.slice(0, 12).join('、') + (names.length > 12 ? ' 等' : '') + '（以前的版本自动补进去的；探索记录没点名，它们的文档也没提到这个大任务的变更）。套件已经不把它们算进这个大任务的进度。先回应用户这一句；手上的事告一段落时用一个提问框问一次，选项写"移出这张表""留在这个大任务"（只是从表里拿掉那几行，变更本身不动）。选移出跑：' + cmd + ' --apply；选留下跑：' + cmd + ' --keep。不答就先不动，不会再问。');
+  }
+  return out.join('\n');
+}
 /** 这件事问过了没有；没问过记成问过（用户答不归就不再问）。true = 这次要问 */
 function firstAsk(key) {
   let fresh = false;
@@ -119,4 +179,4 @@ function taskHint(osDir, name) {
   const project = path.dirname(osDir).split(path.sep).join('/');
   return '变更 ' + name + ' 不在计划表里，现在也没有在做的大任务，可能和这些旧大任务有关：' + found.map((f) => f.task + '（' + f.why.join('；') + '）').join('、') + '。用一个提问框问用户归到哪，选项写' + found.map((f) => '"归到 ' + f.task + '"').join('') + '"新开大任务""不归"。归到旧大任务：' + tool() + ' link --task <大任务名> --changes ' + name + ' --note "来源：' + found[0].from + '" --project "' + project + '"（来源写最相关的那个旧 change）。新开：同样的命令，--task 写新名字，不带 --note。不归就不用管，不会再问。';
 }
-module.exports = { whyRelated, orphanGroups, relatedTasks, groupHint, taskHint };
+module.exports = { whyRelated, orphanGroups, relatedTasks, groupHint, taskHint, belongs, outsiders, tidyHint };

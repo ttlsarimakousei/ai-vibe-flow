@@ -14,7 +14,9 @@ const { codeReviewIssue } = require('./session-review');
 
 // ===================== 大需求的计划：openspec/plan.md =====================
 // 一个大需求拆成几个变更做，模型下次怎么知道哪些做完了？靠 plan.md：每个大任务一节（## 名字、探索记录：路径、模块 | 变更名 | 状态 | 说明 的表）。
-// 状态不靠人记：会话开头的汇总按 changes/ 和 changes/archive/ 的实际情况算。状态列跑 tools/plan.js 才更新。
+// 状态不靠人记：会话开头的汇总按 changes/ 和 changes/archive/ 的实际情况算。
+// 状态列只写走到哪一步（未开始、提案中、已提案、进行中、已完成、已归档 日期），不写几比几：提交进仓库的数字隔天就是旧的（第 97 条，2026-12-31）。
+// 换了一步时 after-tool 写回那一行（planTouch），跟着这次改动一起提交；tools/plan.js 整张表刷新。
 // 钩子以前只算不写；2026-11-04 起（仓库主人定的，第 55 条）表外的 change 由钩子补成表里普通的一行（planAddUnlisted）。
 // 老的 plan.md 没有分节，整张表算一个大任务（lib/big-task.js 按老任务算）。
 /**
@@ -90,12 +92,39 @@ function planStatusOf(name, changesDir) {
   return '未开始';
 }
 
-/** 计算计划最新状态；钩子只读，plan.js 显式传 write 才写回并随本次工作提交。 */
+/** 写进 plan.md 状态列的那一段：只留走到哪一步，不带几比几和后面的说明 */
+function fileStatus(s) { const m = /^(已完成|进行中|已提案)/.exec(String(s)); return m ? m[1] : String(s); }
+/** 只换这几行的状态格，别的字节原样不动（混着 CRLF、LF 的也不整份重写）。cellsAt：行号 → 新的格子。写成了返回 true */
+function writeCells(file, was, cellsAt) {
+  const parts = was.split(/(\r?\n)/);
+  for (const [i, cells] of cellsAt) parts[i * 2] = '| ' + cells.join(' | ') + ' |';
+  // 读和写之间别的会话改过它：这次不写，下次再说
+  if (fs.readFileSync(file, 'utf8') !== was) return false;
+  fs.writeFileSync(file, parts.join(''));
+  return true;
+}
+/**
+ * 这一个变更走到了新的一步（写好任务、勾了第一项、全部勾完、归档）：把它在 plan.md 里那一行的状态写回去（after-tool 调，第 97 条）。
+ * 只在步子变了时写，一个变更前后四五次。返回新的状态，没动返回 ''
+ */
+function planTouch(openspecDir, name) {
+  try {
+    const p = readPlan(openspecDir); const r = p && (p.rows.find((x) => x.name === name) || p.rows.find((x) => x.name.toLowerCase() === String(name).toLowerCase()));
+    if (!r) return '';
+    const s = fileStatus(planStatusOf(r.name, path.join(openspecDir, 'changes')));
+    // 只改套件自己写的那几种说法：老表里人写的（开发中、已上线）不动
+    if (r.status && !/^(?:未开始|提案中|已提案|进行中|已完成|已归档)/.test(r.status)) return '';
+    if (r.status === s) return '';
+    const cells = r.cells.slice(); cells[r.cols.status] = s;
+    return writeCells(p.file, fs.readFileSync(p.file, 'utf8'), new Map([[r.line, cells]])) ? s : '';
+  } catch (e) { return ''; }
+}
+/** 计算计划最新状态（带几比几，给会话开头的汇总用）；传 write 的把状态列写回（plan.js 用） */
 function refreshPlan(openspecDir, write) {
   const p = readPlan(openspecDir);
   if (!p || !p.rows.length) return null;
   const changesDir = path.join(openspecDir, 'changes');
-  let changed = false; let archived = 0; const active = []; let next = '';
+  let changed = false; let archived = 0; const active = []; let next = ''; const stale = new Map();
   const byTask = new Map();
   for (const r of p.rows) {
     const s = planStatusOf(r.name, changesDir);
@@ -105,9 +134,9 @@ function refreshPlan(openspecDir, write) {
     if (/^已归档/.test(s)) { archived++; t.archived++; }
     else if (/^(进行中|已完成|已提案|提案中)/.test(s)) { active.push(r.name + '（' + s + '）'); t.active.push(r.name + '（' + s + '）'); }
     else { if (!next) next = r.name; if (!t.next) t.next = r.name; }
-    if (s !== r.status) { r.cells[r.cols.status] = s; p.lines[r.line] = '| ' + r.cells.join(' | ') + ' |'; changed = true; }
+    if (fileStatus(s) !== r.status) { r.cells[r.cols.status] = fileStatus(s); stale.set(r.line, r.cells); changed = true; }
   }
-  if (changed && write) { try { fs.writeFileSync(p.file, p.lines.join(p.eol)); } catch (e) { /* 写不了就只汇总 */ } }
+  if (changed && write) { try { writeCells(p.file, fs.readFileSync(p.file, 'utf8'), stale); } catch (e) { /* 写不了就只汇总 */ } }
   return { file: p.file, total: p.rows.length, archived, active, next, changed, tasks: [...byTask.values()] };
 }
 
@@ -144,37 +173,81 @@ const safeName = (s) => String(s).trim().replace(/[\\/:*?"<>|\s]+/g, '-');
 const EXPLORE_TEMPLATE = (name, changes) => ['# 探索记录：' + name, '', '写给接手的会话：换一个新会话，读公共几节和要做的 change 那一节，不用再问用户就能写 proposal。具体改哪些文件、任务清单不写在这里，开始这个 change 时才写。', '',
   '## 原话和材料', '<!-- 用户的原话、PRD 和材料的路径 -->', '', '## 定了的', '<!-- 决定和理由，用户说的写原话 -->', '', '## 否了的', '<!-- 否掉的方案和为什么 -->', '', '## 还没定的', '<!-- 写了就不能开工；定了就挪到"定了的" -->', '',
   '## 现状', '<!-- 读过哪些路径，看到了什么 -->', '', '## 范围', '<!-- 做什么、不做什么。需求、apply、自测都对着这一节，没写的不加 -->', '', '## 跨 change 约定', '<!-- 业务规则、接口、数据结构 -->', '']
-  .concat(changes.flatMap((c) => ['## change: ' + c, '<!-- 目标、边界（做什么、不做什么）、依赖谁、留给后面的接口、要的验收场景 -->', '']), ['## 整体验收用例', '<!-- 所有 change 都做完后，一起跑的用例 -->', '', '## 落地偏差', '<!-- 每做完一个 change 追加：和上面写的不一样的地方 -->', '']).join('\n');
+  .concat(changes.flatMap((c) => ['## change: ' + c, CHANGE_HINT, '']), ['## 整体验收用例', '<!-- 所有 change 都做完后，一起跑的用例 -->', '', '## 落地偏差', '<!-- 每做完一个 change 追加：和上面写的不一样的地方 -->', '']).join('\n');
 
-/** 探索时建大任务：plan.md 加一节、建探索记录。已经有的不动，表里缺的 change 补上。tools/plan.js new 调 */
-function planAddTask(openspecDir, name, changes) {
+// 一节里写明下面几个变更是一件事（第 97 条：没有这一句，只读 plan.md 的人和模型看不出前后端两个变更是联合做的）
+const JOINT = '下表的变更是一件事：按表的顺序做，全部做完一起自测、核验，再按表的顺序归档。';
+const CHANGE_HINT = '<!-- 目标、边界（做什么、不做什么）、依赖谁、留给后面的接口、要的验收场景 -->';
+/** 探索记录里还没有这个 change 那一节的补上：放在最后一个 change 节后面；一节 change 都没有的放在"整体验收用例"前面，也没有就放末尾。返回补了哪几个 */
+function addExploreSections(file, changes) {
+  const text = fs.readFileSync(file, 'utf8'); const eol = /\r\n/.test(text) ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/); const heads = [];
+  lines.forEach((l, i) => { const m = /^##\s+(.+?)\s*$/.exec(l); if (m) heads.push({ i, name: m[1] }); });
+  const add = changes.filter((c) => !heads.some((h) => h.name === 'change: ' + c));
+  if (!add.length) return [];
+  const last = heads.map((h) => /^change:/.test(h.name)).lastIndexOf(true);
+  const next = last >= 0 ? heads[last + 1] : heads.find((h) => h.name === '整体验收用例' || h.name === '落地偏差');
+  const at = next ? next.i : text.length;
+  const block = add.map((c) => '## change: ' + c + eol + CHANGE_HINT + eol).join(eol) + eol;
+  // 只在那一处插入，别的内容原样不动
+  let pos = 0; if (next) { for (let k = 0; k < at; k++) pos = text.indexOf('\n', pos) + 1; } else pos = text.length;
+  const before = text.slice(0, pos);
+  fs.writeFileSync(file, before + (before && !/\n$/.test(before) ? eol + eol : '') + block + text.slice(pos));
+  return add;
+}
+/** 一节里表和"探索记录"那一行之外的说明文字（不含写明是一件事的那句） */
+function sectionNote(p, name) {
+  const sec = p.sections.find((s) => s.name === name); if (!sec) return '';
+  const out = [];
+  for (let i = sec.line + 1; i < p.lines.length && !/^##\s/.test(p.lines[i]); i++) { const l = p.lines[i].trim(); if (l && !/^\|/.test(l) && !/^探索记录[：:]/.test(l) && l !== JOINT) out.push(l); }
+  return out.join(' ').slice(0, 300);
+}
+/**
+ * 探索时建大任务：plan.md 加一节、建探索记录。已经有的不动，表里缺的 change 补上，探索记录里缺的那一节也补上。tools/plan.js new 调。
+ * o.module、o.note 写进新加的行；行已经有了、那两格空着的也填上。返回的 note、added：给调用方提醒"原来的说明还对不对"
+ */
+function planAddTask(openspecDir, name, changes, o) {
+  const opt = o || {};
+  const cell = (s) => String(s || '').replace(/\|/g, '/').replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  const changesDir = path.join(openspecDir, 'changes');
   const file = path.join(openspecDir, 'plan.md');
   const base = safeName(name);
   const rel = 'explore/' + base + '.md';
   let p = readPlan(openspecDir);
   if (!p) { fs.mkdirSync(openspecDir, { recursive: true }); fs.writeFileSync(file, '# 计划\n'); p = readPlan(openspecDir); }
-  const row = (c) => '| | ' + c + ' | | |';
+  const row = (c) => '| ' + cell(opt.module) + ' | ' + c + ' | ' + fileStatus(planStatusOf(c, changesDir)) + ' | ' + cell(opt.note) + ' |';
+  let added = changes;
   const sec = p.sections.find((s) => s.name === name);
   let text = fs.readFileSync(file, 'utf8');
   const eol = p.eol;
   if (!sec) {
-    text = text.replace(/\s*$/, eol) + eol + ['## ' + name, '', '探索记录：' + rel, '', '| 模块 | 变更名 | 状态 | 说明 |', '|---|---|---|---|'].concat(changes.map(row)).join(eol) + eol;
+    text = text.replace(/\s*$/, eol) + eol + ['## ' + name, '', '探索记录：' + rel, '', JOINT, '', '| 模块 | 变更名 | 状态 | 说明 |', '|---|---|---|---|'].concat(changes.map(row)).join(eol) + eol;
   } else {
-    const have = new Set(p.rows.filter((r) => r.task === name).map((r) => r.name));
+    const own = p.rows.filter((r) => r.task === name);
+    const have = new Set(own.map((r) => r.name));
     const add = changes.filter((c) => !have.has(c));
+    added = add;
+    const lines = text.split(/\r?\n/);
+    // 已经在表里、模块或说明空着的：这次给了就填上
+    const headAt = own.length ? (() => { let i = own[0].line - 1; while (i > 0 && !/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) i--; return i - 1; })() : -1;
+    const head = headAt >= 0 ? lines[headAt].replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map((s) => s.trim()) : [];
+    const col = (re) => head.findIndex((x) => re.test(x));
+    for (const r of own) { if (!changes.includes(r.name)) continue; let hit = false; for (const [i, v] of [[col(/模块/), cell(opt.module)], [col(/说明|备注/), cell(opt.note)]]) if (v && i >= 0 && !r.cells[i]) { r.cells[i] = v; hit = true; } if (hit) lines[r.line] = '| ' + r.cells.join(' | ') + ' |'; }
     if (add.length) {
-      const lines = text.split(/\r?\n/);
-      const own = p.rows.filter((r) => r.task === name);
       const at = own.length ? own[own.length - 1].line + 1 : sec.line + 1;
       lines.splice(at, 0, ...(own.length ? add.map(row) : ['', '| 模块 | 变更名 | 状态 | 说明 |', '|---|---|---|---|'].concat(add.map(row))));
-      text = lines.join(eol);
+      // 从一个变更变成几个：写明是一件事
+      if (sec.explore && !p.lines.some((l, i) => i > sec.line && l.trim() === JOINT)) { const e = lines.findIndex((l, i) => i > sec.line && /^探索记录[：:]/.test(l)); if (e > 0) lines.splice(e + 1, 0, '', JOINT); }
     }
+    text = lines.join(eol);
   }
   fs.writeFileSync(file, text);
   const explore = path.resolve(openspecDir, (sec && sec.explore) || rel);
   let created = false;
   if (!fs.existsSync(explore)) { fs.mkdirSync(path.dirname(explore), { recursive: true }); fs.writeFileSync(explore, EXPLORE_TEMPLATE(name, changes)); created = true; }
-  return { plan: file, explore, created };
+  let sections = [];
+  if (!created) { try { sections = addExploreSections(explore, changes); } catch (e) { sections = []; } }
+  return { plan: file, explore, created, added: sec ? added : [], sections, note: sec ? sectionNote(p, name) : '' };
 }
 
 /** 有 plan.md 时：进行中却不在表里的变更（中途加的新功能最容易漏记）。没有 plan.md 返回 null */
@@ -191,6 +264,9 @@ function planUnlisted(openspecDir) {
  * 补进哪个大任务：表里只有一个大任务的补进它；有几个的补进 opts.prefer（这个会话在做的那个）。
  * 第 62 条（仓库主人 2026-11-05 定的）：要补进的大任务已经全部归档，或者有几个大任务又说不清在做哪个：不补，问用户归哪个（lib/plan-link.js），以前并进最后一个，会归错。
  * opts.single：只在表里只有一个大任务时补（会话开始时还不知道这个会话做哪个）。opts.names：只补这几个。
+ * 只补和这个大任务有关系的（第 97 条，2026-12-31，替代第 55 条的"只有一个大任务就都补进去"：老项目里 37 个没归档的无关变更全进了一个大任务，
+ * 当前变更认成了其中一个，状态栏、接下一个、归档顺序都跟着错）：探索记录里点了名的，或者它的文档提到这个大任务里的变更。
+ * opts.inTask：这个会话真的在做这个大任务（动过它的变更、接回过），做的时候开的不用再看关系；opts.note 写进说明列。没关系的留在表外，由 lib/plan-link.js 问用户
  * 返回 { added: [名字], task: 大任务名 }。写不了、没有 plan.md 返回 { added: [] }
  */
 function planAddUnlisted(openspecDir, opts) {
@@ -208,7 +284,9 @@ function planAddUnlisted(openspecDir, opts) {
     const changesDir = path.join(openspecDir, 'changes');
     const own = p.rows.filter((r) => r.task === pick);
     if (own.length && own.every((r) => /^已归档/.test(planStatusOf(r.name, changesDir)))) return none;
-    return insertRows(openspecDir, p, pick, want, '') ? { added: want, task: pick } : none;
+    const add = o.inTask && o.inTask === pick ? want : require('./plan-link').belongs(openspecDir, p, pick, want);
+    if (!add.length) return none;
+    return insertRows(openspecDir, p, pick, add, o.note || '') ? { added: add, task: pick } : none;
   } catch (e) { return none; }
 }
 /**
@@ -253,19 +331,40 @@ function insertRows(openspecDir, p, pick, want, note) {
       // 说明写进表头叫"说明"的那一列，表头是 |---| 分隔行的上一行。老表没有这一列就不写，不往别的列塞
       const header = (() => { for (let i = last.line - 1; i > 0; i--) { if (/^\s*\|[\s:|-]+\|\s*$/.test(p.lines[i])) return p.lines[i - 1].replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map((s) => s.trim()); } return []; })();
       const noteCol = header.findIndex((x) => /说明|备注|note/i.test(x));
-      const row = (n) => { const cells = last.cells.map(() => ''); cells[last.cols.change] = n; cells[last.cols.status] = planStatusOf(n, changesDir); if (note && noteCol >= 0) cells[noteCol] = note; return '| ' + cells.join(' | ') + ' |'; };
+      const row = (n) => { const cells = last.cells.map(() => ''); cells[last.cols.change] = n; cells[last.cols.status] = fileStatus(planStatusOf(n, changesDir)); if (note && noteCol >= 0) cells[noteCol] = note; return '| ' + cells.join(' | ') + ' |'; };
       at = endOf(last.line); add = want.map((n) => p.eol + row(n)).join('');
     } else {
       // 这个大任务还没有表：在它那一节的末尾（或者文件末尾）建一张
       const sec = p.sections.find((s) => s.name === pick);
       let li = p.lines.length - 1;
       if (sec) { li = sec.line; while (li + 1 < p.lines.length && !/^##\s/.test(p.lines[li + 1])) li++; while (li > sec.line && !p.lines[li].trim()) li--; }
-      at = endOf(li); add = [p.eol, '| 模块 | 变更名 | 状态 | 说明 |', '|---|---|---|---|'].concat(want.map((n) => '| | ' + n + ' | ' + planStatusOf(n, changesDir) + ' | ' + (note || '') + ' |')).join(p.eol);
+      at = endOf(li); add = [p.eol, '| 模块 | 变更名 | 状态 | 说明 |', '|---|---|---|---|'].concat(want.map((n) => '| | ' + n + ' | ' + fileStatus(planStatusOf(n, changesDir)) + ' | ' + (note || '') + ' |')).join(p.eol);
     }
     if (fs.readFileSync(p.file, 'utf8') !== text) return none;
     fs.writeFileSync(p.file, text.slice(0, at) + add + text.slice(at));
     return true;
   } catch (e) { return none; }
+}
+
+/**
+ * 大任务的表里混进去的无关变更（lib/plan-link.js 的 outsiders）：移出表，或者留下（说明列写"留在这个大任务"，以后算它的）。tools/plan.js tidy 调。
+ * 只删、只改那几行，变更本身的目录不动。返回动了哪几个
+ */
+function planTidy(openspecDir, task, how) {
+  const p = readPlan(openspecDir); if (!p) return [];
+  const names = require('./plan-link').outsiders(openspecDir, p, task);
+  if (!names.length || !how) return names;
+  const was = fs.readFileSync(p.file, 'utf8'); const rows = p.rows.filter((r) => r.task === task && names.includes(r.name));
+  if (how === 'keep') {
+    const cells = new Map();
+    for (const r of rows) { const i = r.cells.findIndex((x, k) => k > r.cols.status && !x); if (i < 0) continue; const c = r.cells.slice(); c[i] = '留在这个大任务'; cells.set(r.line, c); }
+    return cells.size && writeCells(p.file, was, cells) ? names : [];
+  }
+  const parts = was.split(/(\r?\n)/);
+  for (const r of rows) { parts[r.line * 2] = null; parts[r.line * 2 + 1] = null; }
+  if (fs.readFileSync(p.file, 'utf8') !== was) return [];
+  fs.writeFileSync(p.file, parts.filter((x) => x !== null && x !== undefined).join(''));
+  return names;
 }
 
 /** 产物内容的指纹：打勾不算改 */
@@ -300,4 +399,4 @@ function snapshotArtifacts(dir) {
   return files;
 }
 
-module.exports = { readPlan, planStatusOf, refreshPlan, planSummary, planMissingInfo, planInit, planAddTask, planUnlisted, planAddUnlisted, planLink, artifactHash, snapshotArtifacts };
+module.exports = { readPlan, planStatusOf, refreshPlan, planSummary, planMissingInfo, planInit, planAddTask, planUnlisted, planAddUnlisted, planLink, planTouch, planTidy, fileStatus, artifactHash, snapshotArtifacts };

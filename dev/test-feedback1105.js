@@ -122,7 +122,7 @@ function archived(p, name, file) {
     const B = require(path.join(h.kit, 'lib/big-task'));
     const task = B.tasks(p).find((t) => t.name === '订单导出');
     H.ok('大任务认得出，老任务', !!task && task.legacy && task.changes.length === 2, task);
-    H.ok('状态列填好了', /进行中 1\/2/.test(plan), plan);
+    H.ok('状态列填好了（第 97 条起只写走到哪一步，不写几比几）', /\|\s*order-export-api\s*\|\s*进行中\s*\|/.test(plan), plan);
     const l2 = run(['link', '--task', '别的', '--changes', 'order-export-api,no-such', '--project', p]);
     const plan2 = H.read(path.join(os, 'plan.md'));
     H.ok('已经在别的大任务里的不动，没有的不加', !/## 别的/.test(plan2) && /已经在大任务 订单导出 里/.test(l2.out) && /没有这个 change/.test(l2.out), [l2, plan2]);

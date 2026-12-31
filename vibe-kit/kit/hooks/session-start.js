@@ -155,15 +155,15 @@ async function handle(j) {
     // 大需求的计划（openspec/plan.md）：按实际情况计算状态，仅读汇总和不在表里的变更；没有计划却有好几个变更的，提醒建一个（三天最多提一次）
     for (const changes of changeRoots(cwd)) {
       const osDir = path.dirname(changes);
-      // 表外的 change 补进表（第 55 条）：会话开始时还不知道做哪个大任务，只在表里只有一个大任务时补
+      // 表外的 change 补进表（第 55 条）：会话开始时还不知道做哪个大任务，只在表里只有一个大任务时补，而且只补和它有关系的（第 97 条）
       try { const add = require('../lib/session').planAddUnlisted(osDir, { single: true }); if (add.added.length) hookLog('session-start 表外的 change 补进 plan.md：' + add.added.join('、')); } catch (e) { /* 补不了照旧 */ }
       // 没归到大任务、可能是一件事的 change（流程改版前留下的，第 61 条）：找出来问用户，确认了才写。问过的不再问
-      try { if (require('../lib/session').readConfigFor(j).autoSession !== true) { const hint = require('../lib/plan-link').groupHint(osDir); if (hint) out.push(hint); } } catch (e) { /* 找不了照旧 */ }
+      try { if (require('../lib/session').readConfigFor(j).autoSession !== true) { const Link = require('../lib/plan-link'); for (const hint of [Link.tidyHint(osDir), Link.groupHint(osDir)]) if (hint) out.push(hint); } } catch (e) { /* 找不了照旧 */ }
       const s = refreshPlan(osDir);
       if (s) {
         const unlisted = planUnlisted(osDir) || [];
         const each = (x) => (x.name ? '大任务 ' + x.name + '：' : '') + '共 ' + x.total + ' 个变更，已归档 ' + x.archived + (x.active.length ? '，进行中：' + x.active.join('、') : '') + (x.next ? '，下一个未开始：' + x.next : '，都做完了');
-        out.push('计划 ' + s.file + '：' + (s.tasks || [s]).map(each).join('；') + '。这里的汇总是按实际情况算的，文件里的状态列跑 plan.js 才更新，不用手改；做下一个之前先读它。在做的大任务里开的新 change 套件会补进表，不用你加行。'
+        out.push('计划 ' + s.file + '：' + (s.tasks || [s]).map(each).join('；') + '。这里的汇总是按实际情况算的；文件里的状态列只写走到哪一步，换了一步套件自己写回去，不用手改。做下一个之前先读它。在做的大任务里开的新 change 套件会补进表，不用你加行。'
           + (unlisted.length ? '还不在表里的变更：' + unlisted.join('、') + '（接回或收工时补进在做的大任务；没有在做的，相关的会问用户归到哪）。' : ''));
         continue;
       }

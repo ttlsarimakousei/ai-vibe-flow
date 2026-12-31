@@ -36,12 +36,15 @@ function changeInfo(name, changesDir) {
 }
 
 function build(osDir, plan, name, explore, rows) {
+  // 表里混进去的无关变更（第 97 条，lib/plan-link.js 的 outsiders）：不算这个大任务的，放在 others 里
+  let out = []; if (explore) { try { out = require('./plan-link').outsiders(osDir, plan, name); } catch (e) { out = []; } }
   const changesDir = path.join(osDir, 'changes');
   return {
     name, osDir, planFile: plan.file,
     explore: explore ? path.resolve(osDir, explore) : '',
     legacy: !explore,
-    changes: withFar(rows.map((r) => changeInfo(r.name, changesDir)), osDir),
+    changes: withFar(rows.filter((r) => !out.includes(r.name)).map((r) => changeInfo(r.name, changesDir)), osDir),
+    others: out,
   };
 }
 /**
@@ -173,9 +176,24 @@ function forSession(j) {
   if (st.current && !all.some((t) => t.changes.some((c) => c.name === st.current)) && currentAlive(j)) return null;
   const dirs = flowChanges(j);
   const hit = all.find((t) => t.changes.some((c) => dirs.includes(normKey(c.dir))));
+  if (outsideNow(all, dirs)) return null;
   if (hit) return hit;
   const open = all.filter((t) => t.changes.some((c) => !c.archived) || !t.changes.length);
   return open.length === 1 ? open[0] : null;
+/**
+ * 这个会话在做的是哪个大任务都不归的 change（第 97 条）：动过、目录还在，它的文档比没做完的大任务的探索记录新。
+ * 以前只剩一个没做完的大任务时一律算在做它：做的是别的变更，状态栏显示的、催着往下做的却是那个大任务的
+ */
+function outsideNow(all, dirs) {
+  const at = (f) => { try { return fs.statSync(f).mtimeMs; } catch (e) { return 0; } };
+  const mine = Math.max(0, ...dirs.map((d) => (fs.existsSync(d) ? Math.max(at(path.join(d, 'proposal.md')), at(path.join(d, 'design.md')), at(path.join(d, 'tasks.md'))) : 0)));
+  return mine > 0 && mine > Math.max(0, ...all.filter((t) => !t.legacy).map((t) => at(t.explore)));
+}
+/** 这个会话真的在做的大任务：接回过它、切到了它的变更、动过它的变更。只剩一个没做完的不算数，没有返回 null */
+function workingOn(j) {
+  const all = tasks((j && j.cwd) || process.cwd()); const st = flowState(j); const dirs = flowChanges(j);
+  return all.find((t) => t.name === st.task) || all.find((t) => t.changes.some((c) => isCurrent(st, c) || dirs.includes(normKey(c.dir)))) || null;
+}
 }
 /** 自动开没开记到大任务上：死机后 /vk-resume 接回时恢复（用户 2026-11-03 定的"接回就接着开"） */
 function noteAuto(j, on) {
@@ -430,4 +448,4 @@ function bar(j) {
   return { steps, next };
 }
 
-module.exports = { phaseFor, frontIndex, finishedMap, revisits, goneRow, currentAlive, dropDeadCurrent, bar, specsHash, suggestFile, addSuggestion, suggestions, tasks, ofChange, named, forSession, noteAuto, changeInfo, exploreSections, exploreIssues, exploreOpen, taskState, setTaskState, phaseOf, progressText };
+module.exports = { workingOn, phaseFor, frontIndex, finishedMap, revisits, goneRow, currentAlive, dropDeadCurrent, bar, specsHash, suggestFile, addSuggestion, suggestions, tasks, ofChange, named, forSession, noteAuto, changeInfo, exploreSections, exploreIssues, exploreOpen, taskState, setTaskState, phaseOf, progressText };

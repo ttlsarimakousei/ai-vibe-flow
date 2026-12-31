@@ -769,7 +769,8 @@ const reason = (o) => H.reasonOf(o);
       return H.hook(h, 'verify-gate', { session_id: sid, hook_event_name: 'Stop', cwd: p, transcript_path: tf });
     };
     const textOf = (o) => JSON.stringify(o || {});
-    const p1 = mk('a', { 'openspec/plan.md': planOf([row('later-one', '未开始')]) });
+    // 第 97 条（2026-12-31）起只补有关系的：new-one 的提案提到了表里的 later-one
+    const p1 = mk('a', { 'openspec/plan.md': planOf([row('later-one', '未开始')]), 'openspec/changes/new-one/proposal.md': '# Proposal\n\n## Why\n\n给 later-one 打底。\n' });
     const o0 = stop(p1, 's-plan-1');
     H.ok('变更不在计划表里：不让模型去改 plan.md', !/在表里加一行|plan\.md/.test(textOf(o0)), textOf(o0));
     // 前面还有别的事要拦（写完 proposal 要问用户）：这一次提醒不出，等真正收工
@@ -784,7 +785,7 @@ const reason = (o) => H.reasonOf(o);
     stop(p3, 's-plan-5');
     H.ok('没有 plan.md：不提', !/计划表|plan\.md/.test(textOf(stop(p3, 's-plan-5'))));
     const start = H.hook(h, 'session-start', { session_id: 's-plan-6', hook_event_name: 'SessionStart', source: 'startup', cwd: p1 });
-    H.ok('会话开头说实话：文件里的状态列跑 plan.js 才更新；在做的大任务里开的新 change 套件会补进表', /跑 plan\.js 才更新/.test(textOf(start)) && /在做的大任务里开的新 change 套件会补进表/.test(textOf(start)) && !/由钩子按实际情况维护/.test(textOf(start)), textOf(start).slice(0, 600));
+    H.ok('会话开头说实话：状态列只写走到哪一步、套件自己写回去（第 97 条）；在做的大任务里开的新 change 套件会补进表', /状态列只写走到哪一步，换了一步套件自己写回去/.test(textOf(start)) && /在做的大任务里开的新 change 套件会补进表/.test(textOf(start)) && !/由钩子按实际情况维护/.test(textOf(start)), textOf(start).slice(0, 600));
   }
 
   const wins = await watch.stop();

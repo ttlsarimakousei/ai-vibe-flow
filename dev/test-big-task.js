@@ -35,7 +35,9 @@ H.ok('探索记录有固定的几节', ['原话和材料', '定了的', '否了�
 tool('new', '--task', '订单导出', '--changes', 'c1-model,c4-extra');
 const again = H.read(path.join(os_, 'plan.md'));
 H.ok('再跑一次：不重复，缺的 change 补上', (again.match(/## 订单导出/g) || []).length === 1 && again.includes('| c4-extra |') && (again.match(/\| c1-model \|/g) || []).length === 1, again);
-H.ok('探索记录已有就不动', H.read(ex) === exText);
+// 第 97 条（2026-12-31）：加进来的 change 在探索记录里也补一节，别的原样
+H.ok('探索记录已有：只补新加的那一节，别的原样', H.read(ex).replace(/## change: c4-extra\n<!--[^\n]*-->\n\n/, '') === exText && /## change: c4-extra\n/.test(H.read(ex)), H.read(ex));
+fs.writeFileSync(ex, exText);
 fs.writeFileSync(path.join(os_, 'plan.md'), planText);
 
 H.section('阶段从文件算');

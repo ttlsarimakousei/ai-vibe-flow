@@ -140,7 +140,7 @@ H.section('几个大任务');
   H.ok('写错名字：说没找到', /没找到 丙/.test(none.systemMessage || '') && !fl(m).on, none);
 }
 
-H.section('不写名字：提问框答了才切（第 54 条）；自己输入的 change 不在表里，先补进 plan.md（第 55 条）');
+H.section('不写名字：提问框答了才切（第 54 条）；自己输入的 change 不在表里：有关系的先补进 plan.md（第 55 条），没关系的照样切（第 97 条）');
 {
   const proj = project({ 甲: ['a1', 'a2'] });
   ticks(proj, 'a1', 1, 1); ticks(proj, 'a2', 0, 2);
@@ -152,14 +152,20 @@ H.section('不写名字：提问框答了才切（第 54 条）；自己输入�
   H.ok('屏幕上说切到了哪个', /切到 a2/.test(s.systemMessage || ''), s);
   const again = H.hook(h, 'verify-gate', Object.assign({}, j, { hook_event_name: 'Stop', stop_hook_active: true, last_assistant_message: '好的' })) || {};
   H.ok('只切一次', !/切到这个 change/.test(again.reason || ''), again);
-  // 自己输入的、不在表里的 change：先补进 plan.md
-  ticks(proj, 'side-c', 0, 2); H.reviewPoints(h, path.join(proj, 'openspec', 'changes', 'side-c'), 'proposal');
+  // 自己输入的、不在表里的 change：文档提到大任务里的 a1，先补进 plan.md
+  ticks(proj, 'side-c', 0, 2); H.write(path.join(proj, 'openspec', 'changes', 'side-c', 'proposal.md'), '## Why\n接着 a1 做。\n'); H.reviewPoints(h, path.join(proj, 'openspec', 'changes', 'side-c'), 'proposal');
   const k = session(proj);
   say(k, '/vk-resume');
   const s2 = pickThen(k, 'side-c');
   const plan = H.read(path.join(proj, 'openspec', 'plan.md'));
   H.ok('自己输入的 side-c：补进 plan.md，和别的行一样', /\|\s*\|\s*side-c\s*\|/.test(plan) && !/中途/.test(plan), plan);
   H.ok('补进去之后切过去，接回就算开工', fl(k).current === 'side-c' && fl(k).stage === 'apply' && /切到这个 change/.test(s2.reason || ''), [fl(k), s2]);
+  // 和大任务没关系的：不补，照样切得过去（第 97 条，2026-12-31，替代第 55 条的"都补进去"）
+  ticks(proj, 'lone-c', 1, 1);
+  const o = session(proj);
+  say(o, '/vk-resume');
+  const so = pickThen(o, 'lone-c');
+  H.ok('没关系的 lone-c：不进表，照样切过去', !/lone-c/.test(H.read(path.join(proj, 'openspec', 'plan.md'))) && fl(o).current === 'lone-c' && fl(o).stage === 'apply' && /切到这个变更/.test(so.reason || ''), [fl(o), so]);
   const m = session(proj);
   say(m, '/vk-resume');
   const s3 = pickThen(m, 'no-such');
@@ -171,14 +177,16 @@ H.section('不写名字：提问框答了才切（第 54 条）；自己输入�
   H.ok('答完又说了别的：不切', !/切到这个 change/.test(s4.reason || '') && !fl(n).on, [s4, fl(n)]);
 }
 
-H.section('表外的 change：只有一个大任务，会话开始就补进表（第 55 条）');
+H.section('表外的 change：只有一个大任务，会话开始把有关系的补进表（第 55 条；第 97 条起没关系的不补）');
 {
   const proj = project({ 甲: ['a1'] });
-  ticks(proj, 'a1', 1, 1); ticks(proj, 'later-x', 0, 1);
+  ticks(proj, 'a1', 1, 1); ticks(proj, 'later-x', 0, 1); ticks(proj, 'other-y', 1, 1);
+  H.write(path.join(proj, 'openspec', 'changes', 'later-x', 'proposal.md'), '## Why\n接着 a1 做。\n');
   const j = session(proj);
   H.hook(h, 'session-start', Object.assign({}, j, { hook_event_name: 'SessionStart', source: 'startup' }));
   const plan = H.read(path.join(proj, 'openspec', 'plan.md'));
   H.ok('later-x 补成了表里普通的一行，跟在 a1 后面', /\| a1 \|[^\n]*\n\|\s*\|\s*later-x\s*\|/.test(plan), plan);
+  H.ok('没关系的 other-y 不进表（第 97 条）', !/other-y/.test(plan), plan);
   const two = project({ 甲: ['a1'], 乙: ['b1'] });
   ticks(two, 'a1', 1, 1); ticks(two, 'loose-y', 0, 1);
   H.hook(h, 'session-start', Object.assign({}, session(two), { hook_event_name: 'SessionStart', source: 'startup' }));
@@ -191,6 +199,7 @@ H.section('表外的 change：只有一个大任务，会话开始就补进表�
   // 复审第 5 条：CRLF 的文件只插那几行；占位词当名字的目录不补；带说明的格子不和别处重复算
   const crlf = project({ 丁: ['d1'] });
   ticks(crlf, 'd1', 1, 1); ticks(crlf, 'more-d', 0, 1); ticks(crlf, 'todo', 0, 1);
+  for (const n of ['more-d', 'todo']) H.write(path.join(crlf, 'openspec', 'changes', n, 'proposal.md'), '## Why\n接着 d1 做。\n');
   const pf = path.join(crlf, 'openspec', 'plan.md');
   fs.writeFileSync(pf, fs.readFileSync(pf, 'utf8').replace(/\n/g, '\r\n').replace('## 丁\r\n', '## 丁\n'));
   const before = fs.readFileSync(pf, 'utf8');

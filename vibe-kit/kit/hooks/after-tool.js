@@ -43,6 +43,24 @@ function answered(j) {
   const text = require('../lib/stage-rules').stageRules(j, 'apply', { autoSwitch: !manual }, list.map((x) => x.q + ' ' + x.a).join('\n'));
   return text ? { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: '[vibe-kit 提醒] ' + text } } : null;
 }
+/**
+ * 这次工具动到了哪几个变更的进度：编辑工具改了 proposal.md、tasks.md；命令里带 openspec、tasks.md 的（归档、用脚本打勾），看会话在做的变更和命令里点了名的。
+ * 计划表里它们那一行换了一步的写回去。返回给模型的一句话，没换返回 ''
+ */
+function planSync(j, cmd) {
+  const path = require('path'); const tool = String(j.tool_name || ''); const list = [];
+  if (/^(Edit|Write|MultiEdit)$/.test(tool)) {
+    const f = String(j.tool_input && j.tool_input.file_path || '');
+    if (!/[\\/]openspec[\\/]changes[\\/](?!archive[\\/])[^\\/]+[\\/](?:tasks|proposal)\.md$/i.test(f)) return '';
+    const dir = path.dirname(path.resolve(j.cwd || process.cwd(), f)); list.push({ os: path.resolve(dir, '../..'), name: path.basename(dir) });
+  } else if (/^(Bash|PowerShell)$/.test(tool) && /openspec|tasks\.md/i.test(cmd)) {
+    for (const d of S.flowChanges(j)) list.push({ os: path.resolve(d, '../..'), name: path.basename(d) });
+    for (const root of S.changeRoots(j.cwd || process.cwd())) { const p = S.readPlan(path.dirname(root)); for (const r of p ? p.rows : []) if (S.mentionsChange(cmd, r.name)) list.push({ os: path.dirname(root), name: r.name }); }
+  }
+  const seen = new Set(); const done = [];
+  for (const x of list) { const k = S.normKey(x.os) + '|' + x.name.toLowerCase(); if (seen.has(k)) continue; seen.add(k); const s = S.planTouch(x.os, x.name); if (s) done.push(x.name + ' ' + s); }
+  return done.length ? '[vibe-kit 提醒] openspec/plan.md 的状态列跟着改了：' + done.join('、') + '。提交这次改动时把它一起 add，不用单独提交。' : '';
+}
 function handle(j) {
   try {
     if (String(j.tool_name || '') === 'AskUserQuestion') return answered(j);
@@ -76,6 +94,9 @@ function handle(j) {
       if (/^(Edit|Write|MultiEdit)$/.test(String(j.tool_name || '')) && successful(j) && /[\\/]openspec[\\/]changes[\\/][^\\/]+[\\/]tasks\.md$/i.test(tf)) { const B = require('../lib/big-task'); const a = S.artifactOf(tf); const t = a ? B.ofChange(j.cwd || a.root, a.dir) : null; if (t) B.finishedMap(t); }
     } catch (e) { if (e.code !== 'MODULE_NOT_FOUND' && e.code !== 'VIBE_HOOK_BUDGET') require('../lib/feedback').recordHookError('after-tool 记做完过的 change', j, e); }
     const cmd = String(j.tool_input && j.tool_input.command || '');
+    // 变更走到了新的一步（写好任务、勾了第一项、全部勾完、归档）：plan.md 那一行的状态跟着写回去，提醒它一起提交（第 97 条，lib/session-plan.js 的 planTouch）
+    let planNote = '';
+    try { if (successful(j)) planNote = planSync(j, cmd); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND' && e.code !== 'VIBE_HOOK_BUDGET') require('../lib/feedback').recordHookError('after-tool 计划表状态', j, e); }
     // 失败的命令走 PostToolUseFailure，顶层是 error、没有 tool_response（docs/claude-code-facts.md 三版实测；2026-10-17 审核问题 11）
     const output = String(j.tool_response && (j.tool_response.stderr || j.tool_response.stdout || j.tool_response.error) || j.error || '');
     if (/\bopenspec\b/i.test(cmd) && /unknown command|unknown option|不支持.*(?:指令|命令)|未知.*(?:指令|命令)/i.test(output)) return { hookSpecificOutput: { hookEventName: j.hook_event_name || 'PostToolUse', additionalContext: openspecHint() } };
@@ -88,6 +109,7 @@ function handle(j) {
     // 编译、测试命令失败：第一个错误、文件:行、前后 5 行源码作为摘要送给模型（K3 M08，lib/fail-summary.js）。成功的什么都不加
     const notes = [];
     if (scopeNote) notes.push(scopeNote);
+    if (planNote) notes.push(planNote);
     if (/^(Bash|PowerShell)$/.test(String(j.tool_name || '')) && !launched && !successful(j)) { try { const s = require('../lib/fail-summary').summarize(j); if (s) notes.push(s); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') require('../lib/feedback').recordHookError('after-tool 失败摘要', j, e); } }
     // 改了 .sql、Mapper XML：拿查库技能存的表结构缓存核对表名、列名，对不上提醒一句，不拦（K3 M10，lib/sql-check.js）
     if (/^(Edit|Write|MultiEdit)$/.test(String(j.tool_name || '')) && successful(j)) { try { const s = require('../lib/sql-check').hintFor(j); if (s) notes.push(s); } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') require('../lib/feedback').recordHookError('after-tool 表结构核对', j, e); } }
