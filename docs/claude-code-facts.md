@@ -418,6 +418,7 @@ npm 上最新是 2.1.289（2026-10-03）。下面这些来自官方的 CHANGELOG
 | 收工检查 | 拦得住，和终端一样 |
 | 钩子的 `systemMessage` | 是一条 `system/informational`，发给应用了 |
 | 状态栏 | 脚本一次都没被调。步骤条、在跑的服务、上下文提醒看不到；"上下文用了多少"套件会改从会话记录里算 |
+| 插件 | 桌面应用里按用户级装的，记在同一份 `settings.json` 的 `enabledPlugins`，终端也加载（官方文档 [discover-plugins](https://code.claude.com/docs/en/discover-plugins)，没实测）。插件的钩子用 `python3` 的，在没装它的 Windows 上每次报 `Python was not found`（微软商店的占位程序，退出码 49），不拦命令；官方的 hookify 就是这样（第 101 条） |
 
 官方文档里和内网有关的（[第三方网关版](https://claude.com/docs/third-party/claude-desktop/gateway.md)，没在内网试过）：
 

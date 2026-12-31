@@ -802,3 +802,26 @@
 - 现在的代码里还差两处：审查没审成一次以后，自动提交仍然拦着，要连续 3 次没审成才放；重跑时说的还是"还没审过"，没说上次没审成、这次补哪个角度。
 
 状态：不修（2026-12-31 仓库主人说"算了，已经继续走下去了，就算不管了"）。审查一直没审成时，自动提交要等连续 3 次没审成才放；他自己说"提交"随时能提交。
+
+## 100. 关自动记忆的环境变量，手动删了又被加回来
+
+原话："vk套件会 自动修改setting文件的CLAUDE_CODE_DISABLE_AUTO_MEMORY吗，我之前删了，然后又自动加了=1"，问清为什么默认关掉以后："改成手动删了就不再加，并且不要在主动删除"。
+
+2026-12-31 提的，20261231.1333 发版之后。核对和做法见 [feedback-20261231-2.md](feedback-20261231-2.md)。
+
+状态：修了（9693b2a），还没发版。
+
+## 101. 用过 Claude Desktop 以后，终端里每条命令都报 Python was not found
+
+原话："还有我之前电脑使用的都是ClaudeCLI，我安装了ClaudeDesktop（第三方API）后并且使用，然后再用ClaudeCLI后全是报错……这和Desktop有关吗"。
+
+附的屏幕内容：每条 Bash 命令前后各一次 `PreToolUse:Bash hook failed`、`PostToolUse:Bash hook failed`，发消息时一次 `UserPromptSubmit hook failed`，内容都是 `Python was not found; run without arguments to install from the Microsoft Store…`。同一段里套件自己的拦截（读令牌那一道）照常工作。
+
+2026-12-31 提的。问的是和 Desktop 有没有关系，查了：
+
+- 不是套件的钩子。套件的钩子全用 Node 跑，没有一个用 Python。
+- 是另一批用 `python3` 跑的钩子。没装 `python3` 的 Windows 上，这个名字是微软商店的占位程序，本机跑出来的就是这句，退出码 49。退出码不是 2，不拦命令，只是每次报一遍。
+- 很像官方插件 hookify：它正好在 PreToolUse、PostToolUse、UserPromptSubmit、Stop 上用 `python3` 登记钩子。没看到那台电脑的插件列表，没确认。
+- 桌面应用和终端读同一份 `~/.claude/settings.json`，在桌面应用里按用户级装的插件，终端也会加载（官方文档）。桌面应用会不会自己带上插件，文档没写。
+
+状态：不修（不是套件的问题；关掉那个插件就好）。
