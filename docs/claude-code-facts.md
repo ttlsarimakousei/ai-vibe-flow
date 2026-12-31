@@ -419,6 +419,8 @@ npm 上最新是 2.1.289（2026-10-03）。下面这些来自官方的 CHANGELOG
 | 钩子的 `systemMessage` | 是一条 `system/informational`，发给应用了 |
 | 状态栏 | 脚本一次都没被调。步骤条、在跑的服务、上下文提醒看不到；"上下文用了多少"套件会改从会话记录里算 |
 | 插件 | 桌面应用里按用户级装的，记在同一份 `settings.json` 的 `enabledPlugins`，终端也加载（官方文档 [discover-plugins](https://code.claude.com/docs/en/discover-plugins)，没实测）。插件的钩子用 `python3` 的，在没装它的 Windows 上每次报 `Python was not found`（微软商店的占位程序，退出码 49），不拦命令；官方的 hookify 就是这样（第 101 条） |
+| 会话里的脚本起 `claude -p`（套件的审查、多角度讨论；2027-01-01，`dev/probes/cc-desktop-child.js`） | 起的是应用自带的那份（`CLAUDE_CODE_EXECPATH`），但用不上应用的登录：`Not logged in · … Programs started in a Claude app session can't use the app's sign-in, but subagents can`。真的桌面应用会话里起过一次，也是这句。用户 `settings.json` 的 `env` 配了网关地址和令牌、地址和会话环境变量里的一样，连得上；不一样，走会话的那个，配的不管用（终端里是反过来，`settings.json` 的管用） |
+| 认证放在会话的 `ANTHROPIC_AUTH_TOKEN` 里 | 会话里跑的命令看得到这个变量；带 `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1` 时看不到，`settings.json` 的 `env` 配的认证也不算，照样报没登录。应用配了第三方网关时带不带这个变量，没测 |
 
 官方文档里和内网有关的（[第三方网关版](https://claude.com/docs/third-party/claude-desktop/gateway.md)，没在内网试过）：
 

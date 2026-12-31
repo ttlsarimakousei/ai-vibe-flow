@@ -825,3 +825,20 @@
 - 桌面应用和终端读同一份 `~/.claude/settings.json`，在桌面应用里按用户级装的插件，终端也会加载（官方文档）。桌面应用会不会自己带上插件，文档没写。
 
 状态：不修（不是套件的问题；关掉那个插件就好）。
+
+## 102. 在 Claude 桌面应用里，审查用不用得着 claude CLI
+
+原话："claude desktop使用时无需调用claude cli来完成审查工作吧 还有其他的使用claude cli的情况  claude desktop有自己的调用方式吧"。
+
+2027-01-01 提的。查了、测了（2.1.358，`dev/probes/cc-desktop-child.js`，加上在真的桌面应用会话里起了一次）：
+
+- 套件里起 claude 的有三处：审查（`review-runner.askClaude`）、探索记录的多角度讨论（`explore-panel.js`，用的同一个函数）、体检查版本（`claude --version`，找不到只提醒一句）。
+- 前两处在桌面应用里起的是应用自带的那份 `claude.exe`（`CLAUDE_CODE_EXECPATH`），不用另装 CLI。体检找的是命令行里的 `claude`。
+- 但它用不上应用里的登录。用户目录里没配认证时报 `Not logged in · … Programs started in a Claude app session can't use the app's sign-in, but subagents can`。应用自己的办法是子代理，和硬规矩 9（审查不开子代理，仓库主人 2026-11-05 定的）冲突。
+- `~/.claude/settings.json` 的 `env` 里配了网关地址和令牌、地址和会话带着的一样：连得上。地址不一样：走会话带着的那个，配的不管用。
+- 连不上时：审查连续 3 次没拿到结论就不再催，交代里写"没审成"。多角度讨论没有这个出口，`explore-panel.gateIssue` 只认讨论成了，大任务的第一个提案会一直被拦，这一处终端里连不上模型时也一样。
+- 没测的：应用里配了第三方网关时，应用怎么把地址和令牌交给会话。
+
+12-31 答"能适配"时只看了钩子，没测审查，漏了这一条。
+
+状态：待定（等仓库主人）。

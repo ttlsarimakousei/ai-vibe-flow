@@ -1,6 +1,6 @@
 # 交接：现在的状态
 
-更新于 2026-12-31。规矩见 AGENTS.md"交接"；没结的问题看 [backlog.md](backlog.md)。
+更新于 2027-01-01。规矩见 AGENTS.md"交接"；没结的问题看 [backlog.md](backlog.md)。
 
 ## 在做
 
@@ -8,7 +8,7 @@
 
 全量回归 154 套全过；从 20261203.2358、20261229.1620、20261231.1333 各升一次验收过。1228.1708 到 1231.1333 这三版没发过内网的不用补发，直接发 1854。全量审核剩下的 C、D、E、F 在[未结清单](backlog.md)。
 
-Claude 桌面应用的 Code 页里套件能用，只有状态栏不显示；内网的网关接不接得上没试过。用过它以后终端里每条命令报 `Python was not found` 的，是用 `python3` 的插件钩子，不是套件的（第 101 条，[claude-code-facts.md](claude-code-facts.md) 最后一节）。
+Claude 桌面应用的 Code 页里钩子能用，状态栏不显示；审查和多角度讨论起的 `claude -p` 用不上应用的登录和网关，要 `~/.claude/settings.json` 的 `env` 里也配上同样的地址和令牌（第 102 条，待定）；内网的网关接不接得上没试过。用过它以后终端里每条命令报 `Python was not found` 的，是用 `python3` 的插件钩子，不是套件的（第 101 条，[claude-code-facts.md](claude-code-facts.md) 最后一节）。
 
 ## 待仓库主人做的
 
