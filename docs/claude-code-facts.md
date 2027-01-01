@@ -428,9 +428,9 @@ npm 上最新是 2.1.289（2026-10-03）。下面这些来自官方的 CHANGELOG
 - 桌面应用不读 `ANTHROPIC_BASE_URL`，网关在应用里配（Developer → Configure Third-Party Inference），不用登录 Claude 账号。有离线安装包，断网能装，自动更新、模型目录要关掉。
 - 网关的模型列表里，名字认不出是 Claude 的不显示：要手写 `inferenceModels`，每个加 `behavesAs`。文档只说接 Claude 模型。
 - 网关攒完整段才回的：Code 页 15 分钟没有响应头这次请求就失败，16 分钟没动静会话就结束，调不高。
-- 画进度可以用 mod（桌面应用里 2.1.286 起能用，`AbovePrompt` 这一处终端和桌面都画）；mod 能读文件、起进程、定时刷新，放在 `~/.claude/skills/` 下的开会话时加载（[mods](https://code.claude.com/docs/en/plugins/mods/overview.md)，没实测）。
+- 画进度可以用 mod（桌面应用里 2.1.286 起能用，`AbovePrompt` 这一处终端和桌面都画）；mod 能读文件、起进程、定时刷新，放在 `~/.claude/skills/` 下的开会话时加载（[mods](https://code.claude.com/docs/en/plugins/mods/overview.md)）。2.1.289、2.1.358 实测加载得了、起得了进程（`dev/probes/cc-band.js`），2.1.120、2.1.259 当没有、不报错；画面没看过。Claude Code 给子进程设了 `NoDefaultCurrentDirectoryInExePath=1`：`cmd /c x.cmd` 不到当前目录里找，要写 `.\x.cmd`。
 - 终端面板的工具 `mcp__terminal__run_in_terminal` 把命令放在 `command` 里，不是 Bash：只配了 `Bash|PowerShell` 的钩子管不到（2027-01-01 看应用给模型的工具说明）。
 - 预览面板的 `autoVerify` 默认开，改完文件自己截图检查；在项目的 `.claude/launch.json` 写 `"autoVerify": false` 关掉。写了 `url`、没写命令的是接上已经在跑的服务（[desktop](https://code.claude.com/docs/en/desktop.md)）。
 - worktree 默认不开，开了放在 `<项目>/.claude/worktrees/`；被忽略的文件不算改动，归档后约 30 天连目录一起删。
 - 会话里的命令看得到 `CLAUDE_CODE_ENTRYPOINT=claude-desktop`（2.1.358 实测），文档没写，只能拿来决定怎么说，不能拿来决定拦不拦。
-- 钩子能设会话标题：SessionStart、UserPromptSubmit 回 `hookSpecificOutput.sessionTitle`；2.1.345 起 PreToolUse、PostToolUse、PermissionRequest、Stop 的输入带 `context_window.context_window_size`（[hooks](https://code.claude.com/docs/en/hooks.md)，没实测）。
+- 钩子能设会话标题：SessionStart、UserPromptSubmit 回 `hookSpecificOutput.sessionTitle`；2.1.345 起 PreToolUse、PostToolUse、PermissionRequest、Stop 的输入带 `context_window.context_window_size`（[hooks](https://code.claude.com/docs/en/hooks.md)）。2.1.358 实测：设了以后应用收到 `session_title_changed`；UserPromptSubmit 的输入带现在的名字 `session_title`，应用改名（`rename_session`）、自己起的名都算，分不出是谁起的；窗口大小在 PreToolUse、PostToolUse、Stop 里都有，UserPromptSubmit、SessionStart 没有。

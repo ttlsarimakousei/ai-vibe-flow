@@ -49,7 +49,7 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 | `report.js` | 全自动模式的报告 |
 | `auto-decisions.js` | 到点替用户定的事（2026-11-20，问题表第 94 条）：`ask-timeout` 收掉提问框、确认框时记一件进启动目录的 `.vibe/auto-decisions.json`（属于哪个大任务、哪些变更，还是不走 OpenSpec 的）；提问框它定了什么由 `tools/decided.js` 补；`verify-gate` 收工时 `takeDue`：大任务 `phaseOf` 到 selftest 以后、变更任务勾完、不走 OpenSpec 的随时，列过记 shown，清单写 `.vibe/reports/替你定的事-<时间>.md` |
 | `plain-scope.js` | 不走 OpenSpec 的会话，没人答时不扩大范围（2026-12-03，#529）：`reviewIssue`（用户没点名的变更不审整个，`flow-policy.actionIssue` 调）、`forReview`（不带 `--change` 的审查只收会话改过的文件，`review-runner` 调）、`timeoutText` 和 `lock`（提问框到点，`ask-timeout` 调；锁记在 `state/<会话>-plain-lock.json`：这一轮的开口、已经改过的文件）、`lockedEdit`（改文件前，`pre-edit` 调）。在流程里的会话一律不管 |
-| `explore-panel.js` | 探索记录的多角度讨论（2026-11-20，第 92 条）：`review.js run --mode explore --task <大任务>`，三个角度各一个后台 `claude -p`（`review-runner.askClaude`），结果去重后追加进"还没定的"，记到 `state/big-task.json` 这个大任务的 `panel`；`guard-spec` 新建第一个提案时用 `gateIssue` 查。一轮的材料和结果在 `<项目>/.vibe/reviews/explore-<大任务>/` |
+| `explore-panel.js` | 探索记录的多角度讨论（2026-11-20，第 92 条）：`review.js run --mode explore --task <大任务>`，三个角度各一个后台 `claude -p`（`review-runner.askClaude`），结果去重后追加进"还没定的"，记到 `state/big-task.json` 这个大任务的 `panel`；`guard-spec` 新建第一个提案时用 `gateIssue` 查。一轮的材料和结果在 `<项目>/.vibe/reviews/explore-<大任务>/`。连续 3 次没做成不再拦（2027-01-01，第 103 条）：次数和原因记在 `panelFails`，`guard-spec` 放行时用 `gaveUp` 记进收工报告 |
 | `lessons.js` | 经验规则：审查里反复出现的问题沉淀成 `.claude/rules/vk-lessons-*.md` |
 | `review-facts.js` | 审查材料里脚本先查好的（第 72 条）：文档点名的类、方法、表在代码里的位置，改到的方法哪里用到；一个请求放不下时分批 |
 | `review-scope.js` | 审查怎么分轮（2026-11-02，问题表第 37 条）：第一轮几个角度（任务全部做完后第一次审代码另加 `CLEANUP_LENS`"复用和简化"，2026-11-20 第 93 条）、后面只审修改点（和上一轮的内容比）、按阶段的提示、合并问题（只合不同角度之间的）、定过的问题历轮累计（`closed`）、审查记录。上一轮存在 `.vibe/reviews/<变更>/<模式>-<点>.snapshot.json` |
@@ -71,6 +71,7 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 | `gitlab.js`、`updater.js`、`issues.js` | 内网 GitLab：自动更新、问题上报、导出议题、使用情况上报 |
 | `usage.js` | 使用情况：每天数次数，第二天传到 GitLab |
 | `guard-mcp.js` | MCP 工具的令牌保护（硬规矩第 6 条）：套件不接 MCP，不认工具名，所有 `mcp__` 工具四层：路径字段范围有令牌的拦、参数原文点到令牌文件的拦、`command` 这类字段按 Bash 和 PowerShell 查读令牌、路径落在套件目录的拦。别的不查 |
+| `desktop.js` | Claude 桌面应用里才有的几件事（2027-01-01，第 103 条）：`asShell` 把终端面板的工具换成一条 PowerShell 命令（`guard-commit`、`after-tool`、`ask-timeout` 用）；`previewIssue` 拦照 `.claude/launch.json` 起服务；`sessionNote` 会话开头那句；`titleFor` 会话标题（`task-anchor` 用，设过什么记在 `state/<会话>-title.json`）。认是不是桌面应用看 `CLAUDE_CODE_ENTRYPOINT`，只决定说不说话，拦不拦看工具名 |
 | `big-task.js`、`guard-explore.js` | 大任务状态从 plan.md 和探索记录算（`phaseOf`、状态栏的 `bar`）；探索完后范围只能在用户开口那一轮改 |
 | `router-retire.js` | 收回路由（只放迁移代码）：判据只看文件在不在；自动更新在新代码第一次跑 session-start 时收，手动安装装完当场收；中途失败下次再试 |
 | `config-page.js` | 配置页用时才起：只监听本机，端口优先 15731，状态在 `state/config-page.json`（DISPOSABLE_STATE）；心跳停了退出；更新装完用新代码重起一份 |
@@ -293,3 +294,9 @@ Claude Code ──请求──▶ 用户自己配的网关（套件不管，2026
 - **指纹统一换行**：`workspace.lf`；代码指纹看 `.gitattributes` 里 `*`、`*.后缀` 两种写法（`eolRules`），审查点、需求文档的指纹一律按 LF。升级前记的用老算法（`raw`）再比一次。
 - **审的时候每个文件什么样**（`state/review-inputs.json`，GLOBAL_STATE）：每个 change 记最近三份，只有文件名、哈希、各仓库的 HEAD 和那一刻没提交的文件名。`reviewWhy` 拿它说出审过之后改了哪几个文件，`mergedOnly` 拿它认别人的提交。审查点记录多两项：`passedFp`（上一次审过的指纹，再审没审成也带着）、`waived`（用户说了提交时的指纹，`waiveCommitted` 记）。
 - **先审再提交**（`flow-policy.firstReview`、`guard-git.consentIssue`）：自动模式、任务都做完、代码一次都没审过才拦；收工这一次也不同时催提交（`stop()` 返回值上的 `first`）。`stop()` 返回值上的 `tell` 由 verify-gate 放进 `systemMessage`，直接给用户看。
+
+## 20270101（第 103 条，在 Claude 桌面应用里用）
+
+- **输入框上面那几行**（`claude/skills/vk-band`）：Claude Code 的 mod（`.claude-plugin/plugin.json`、`hooks/hooks.json` 的 `modules`、`hooks/register.js`），不是技能，没有 `SKILL.md`。安装器放进 `~/.claude/skills/vk-band`（`install.js` 的 `MODS`），Claude Code 开会话时自己加载。它只在 `desktop` 这一面画、只在接着桌面应用时起进程；显示什么全由 `statusline.js` 定，照状态栏的输入喂给它会话号、目录、真实的窗口和用量。改状态栏的内容不用改它；状态栏换了颜色码以外的转义要改它的 `parts`。模块里拿着 `$` 的函数要写在文件最外层，不然加载不了（`claude plugin validate` 会报）。
+- **用量**（`usage.noteContext`）：状态栏和收工钩子都用它记进 `<会话>.json`，`by` 写是谁记的。收工钩子只在状态栏两分钟内没记过时记；它记的用量是上一轮的，读的时候只用它的窗口大小，用了多少从会话记录里算。
+- **会话标题**：`big-task.bar` 多返回一个 `title`（"大任务或变更 · 第几步"），UserPromptSubmit 的输出带 `sessionTitle`。输入里的 `session_title` 和上次设的不一样，就是用户改过，不再动。
