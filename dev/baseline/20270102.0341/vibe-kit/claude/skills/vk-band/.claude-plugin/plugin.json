@@ -1,0 +1,8 @@
+{
+  "name": "vk-band",
+  "version": "1.0.0",
+  "description": "vibe-kit：在 Claude 桌面应用的输入框上面画出步骤条、在跑的服务和提醒（终端里由状态栏显示，这里不画）",
+  "author": {
+    "name": "vibe-kit"
+  }
+}
