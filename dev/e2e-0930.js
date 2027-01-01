@@ -142,7 +142,8 @@ const waitFor = async (fn, ms) => { const end = Date.now() + ms; while (Date.now
   if (HAS_RT) H.write(path.join(kit, 'local.json'), JSON.stringify({ jdks: [{ name: '17', path: JDK.replace(/\\/g, '/') }], defaultJdk: '17', mavens: [] }));
   const skillsDir = fs.readdirSync(path.join(cfg, 'skills')).sort();
   // 2026-10-17 起安装器还把自带 OpenSpec 的技能装成用户级（openspec-* 开头）
-  H.ok('装上的技能：vk- 开头的六个，加上自带 OpenSpec 的 openspec-*', JSON.stringify(skillsDir.filter((n) => /^vk-/.test(n))) === JSON.stringify(['vk-cross-review', 'vk-db-crud', 'vk-handover', 'vk-onboard', 'vk-redis', 'vk-see-page']) && skillsDir.includes('openspec-propose') && skillsDir.every((n) => /^(vk|openspec)-/.test(n)), skillsDir);
+  // vk-band 是装在技能目录里的 mod，不是技能（第 103 条）
+  H.ok('装上的技能：vk- 开头的六个和 vk-band，加上自带 OpenSpec 的 openspec-*', JSON.stringify(skillsDir.filter((n) => /^vk-/.test(n))) === JSON.stringify(['vk-band', 'vk-cross-review', 'vk-db-crud', 'vk-handover', 'vk-onboard', 'vk-redis', 'vk-see-page']) && skillsDir.includes('openspec-propose') && skillsDir.every((n) => /^(vk|openspec)-/.test(n)), skillsDir);
 
   // 两个假 redis：配置文件里先写旧端口，后面改成新端口
   const servers = [];
