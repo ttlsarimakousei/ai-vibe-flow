@@ -64,6 +64,8 @@ function planSync(j, cmd) {
 function handle(j) {
   try {
     if (String(j.tool_name || '') === 'AskUserQuestion') return answered(j);
+    // 桌面应用的终端面板（第 103 条）：敲进去就返回，看不到结果，和放后台一样，只把用掉的许可记上，不算验证过
+    { const sh = require('../lib/desktop').asShell(j); if (sh) { if (j.hook_event_name === 'PostToolUse') require('../lib/permissions').consume(sh, true); return null; } }
     require('../lib/invocation').phase('登记操作许可');
     const launched = j.hook_event_name === 'PostToolUse' && !!S.backgroundId(j.tool_response);
     // 放后台的推送：启动就算用掉这次许可（以前就是这样），不然没跑完之前还能再推一次

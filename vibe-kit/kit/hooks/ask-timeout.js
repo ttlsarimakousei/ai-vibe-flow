@@ -162,26 +162,28 @@ function decide(j, waitMs, found) {
   }
   const cmd = String((j.tool_input && j.tool_input.command) || '');
   const what = tool + (cmd ? '：' + clip(cmd, 120) : '');
-  if (/^(Bash|PowerShell)$/.test(tool) && DATA_TOOL.test(cmd)) {
+  // 桌面应用的终端面板跑的也是命令（第 103 条）
+  const shell = /^(Bash|PowerShell)$/.test(tool) || !!require('../lib/desktop').asShell(j);
+  if (shell && DATA_TOOL.test(cmd)) {
     note({ kind: 'hand', title: '查库、redis 的命令要你确认、没人点，没让它跑：' + clip(cmd, 120), detail: '框挂久了，工具认不出你在不在' });
     rec({ kind: 'deny', title: what, outcome: '没放行，留给你：查库、redis 的命令框挂久了，工具认不出你在不在' });
     S.hookLog('ask-timeout 确认框等了 ' + waited + '没人点，是查库、redis 的命令，按不允许收掉：' + clip(cmd, 80));
     return answer({ behavior: 'deny', message: '[vibe-kit] 这条查库、redis 的命令弹了确认框，' + waited + '没人点，不替用户放行。换一个不弹框的写法（不和 cd 串在一起，路径写全）重跑一次；还弹就把这一步留给用户，写进最后的交代，接着做别的。' });
   }
   // 关服务要用户点头（用户 2026-11-17 定的）：没人点就留着
-  if (/^(Bash|PowerShell)$/.test(tool) && /devserver(?:\.js)?["']?\s+stop\b/i.test(cmd)) {
+  if (shell && /devserver(?:\.js)?["']?\s+stop\b/i.test(cmd)) {
     S.hookLog('ask-timeout 确认框等了 ' + waited + '没人点，是关服务，按不允许收掉：' + clip(cmd, 80));
     rec({ kind: 'deny', title: what, outcome: '没放行：关服务要你点头，服务留着' });
     return answer({ behavior: 'deny', message: '[vibe-kit] 关服务的确认框 ' + waited + '没人点，服务留着。不要再试，最后的交代里写一句哪些服务在跑、端口是多少，接着做别的。' });
   }
   // 还原不了的删、丢改动的命令（复审 R7：和提问框那边"还原不了的删留给用户"一个口径）：按不允许，留给用户
-  if (/^(Bash|PowerShell)$/.test(tool) && DESTRUCTIVE.test(cmd)) {
+  if (shell && DESTRUCTIVE.test(cmd)) {
     note({ kind: 'hand', title: '要你确认的命令没人点，没让它跑：' + clip(cmd, 120), detail: '删东西、丢改动还原不了，要你自己来' });
     S.hookLog('ask-timeout 确认框等了 ' + waited + '没人点，是还原不了的删除，按不允许收掉：' + clip(cmd, 80));
     rec({ kind: 'deny', title: what, outcome: '没放行，留给你：删东西、丢改动还原不了' });
     return answer({ behavior: 'deny', message: '[vibe-kit] 这个确认框发出 ' + waited + '没人点。命令会删东西或丢掉改动，还原不了，留给用户：不要再试、不要换个写法删，写进最后的交代，接着做别的。' });
   }
-  if (/^(Bash|PowerShell)$/.test(tool) && PUSH_LIKE.test(cmd)) {
+  if (shell && PUSH_LIKE.test(cmd)) {
     note({ kind: 'hand', title: '要你确认的命令没人点，没让它跑：' + clip(cmd, 120), detail: '推送、发布要你自己来' });
     S.hookLog('ask-timeout 确认框等了 ' + waited + '没人点，像推送、发布，按不允许收掉：' + clip(cmd, 80));
     rec({ kind: 'deny', title: what, outcome: '没放行，留给你：推送、发布要你自己来' });

@@ -85,6 +85,9 @@ async function handle(j) {
       out.push('Bash 里不要把 cd 和别的命令串在一条里（Claude Code 会停下来要人确认，开着跳过权限模式也问）：命令、脚本、文件写完整路径或者相对当前目录的路径；git 用 git -C <目录>，Maven 用 mvn -f <目录>/pom.xml，npm 用 npm --prefix <目录>。');
     }
 
+    // 在 Claude 桌面应用里（第 103 条，lib/desktop.js）：应用自己起服务、验页面的办法别和套件的各做一遍
+    { const d = require('../lib/desktop').sessionNote(); if (d) out.push(d); }
+
     // 套件自己的代码和安装时记下的指纹对不上（被改过、删了、多出来的）：告诉它，记一条问题反馈。重新装一遍就恢复。
     // 2026-11-04 起套件可以改（用户让改才改），状态栏不再挂红字
     try {

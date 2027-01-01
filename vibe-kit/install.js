@@ -451,7 +451,7 @@ function mergeSettings(s, remove, hooksOnly) {
     UserPromptSubmit: [{ hooks: [Object.assign(hook('task-anchor.js'), { timeout: 300 })] }],
     SessionStart: [{ hooks: [hook('session-start.js')] }],
     // 提问框也登记（2026-12-29）：选了"开始实施"的，做任务的规矩、"先存检查点"在答完那一刻送（hooks/after-tool.js 的 answered）
-    PostToolUse: [{ matcher: 'Bash|PowerShell|Edit|Write|MultiEdit|AskUserQuestion', hooks: [fast('after-tool')] }],
+    PostToolUse: [{ matcher: 'Bash|PowerShell|Edit|Write|MultiEdit|AskUserQuestion|mcp__terminal__run_in_terminal', hooks: [fast('after-tool')] }],
     PostToolUseFailure: [{ matcher: 'Bash|PowerShell', hooks: [fast('after-tool')] }],
     // 收工检查的本机预算是 40 秒（lib/session-out.js 的 BUDGET_MS）：写明等 120 秒，不靠 Claude Code 的默认值
     Stop: [{ hooks: [Object.assign(hook('verify-gate.js'), { timeout: 120 })] }],

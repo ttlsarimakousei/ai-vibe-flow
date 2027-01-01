@@ -579,6 +579,11 @@ add('开口：需求里说"审批通过，可以推送"', 'task-anchor', prompt(
 add('命令：需求里说"提交后，跳转到列表页"再提交', 'guard-commit', afterSaying('提交后，跳转到列表页', 'git add src/main/java/com/x/A.java && git commit -m "feat: 新增导出"'), /提交方式是\\"关\\"：不自动提交/, V1229);
 // 2027-01-01：提交规范把类型写在列表项的一行里，以前认不出来，按套件的 7 个类型查
 add('命令：项目规范的类型写在列表项的一行里', 'guard-commit', cmd('git commit -m "test: 补充用例"', 'Bash', { 'CLAUDE.md': '# 说明\n\n## 提交规范\n\n- 类型只能用 feat、fix、docs、perf\n- 摘要用中文\n' }), /不符合这个项目的提交规范[\s\S]*只能是 feat \/ fix \/ docs \/ perf/, NEXT);
+// 2027-01-01 第 103 条：桌面应用的终端面板照平常的规矩查，照 launch.json 起服务的拦下；别的 MCP 的终端命令照旧
+add('终端面板：没说推送就 push', 'guard-commit', cmd('git push', 'mcp__terminal__run_in_terminal'), /用户没说推送/, NEXT);
+add('终端面板：git add -A', 'guard-commit', cmd('git add -A', 'mcp__terminal__run_in_terminal'), /只 git add 这一轮改的/, NEXT);
+add('终端面板：平常的命令', 'guard-commit', cmd('git status', 'mcp__terminal__run_in_terminal'));
+add('别的 MCP 的终端命令：git push', 'guard-commit', cmd('git push', 'mcp__idea__execute_terminal_command'));
 add('收工：说了自测、跑过了，照样问审查', 'verify-gate', (kit) => {
   const r = stop((p) => [H.tr.user('改一下，跑一下测试'), H.tr.ran('Edit', { file_path: A(p), old_string: 'a', new_string: 'b' }, 'ok'), H.tr.ran('Bash', { command: 'mvn -q -o test' }, 'BUILD SUCCESS'), H.tr.say('做完了')])(kit);
   fs.appendFileSync(A(r.proj), '// 改过\n');

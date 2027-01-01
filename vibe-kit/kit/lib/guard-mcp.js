@@ -5,6 +5,7 @@
  *   2. tool_input 原文点到 secrets.json、router-data、.claude.json 的拦；
  *   3. command、script 这类字段按 Bash、PowerShell 各查一遍安全检查：目录级 grep -r x ~/.claude/vibe-kit 不带文件名，第 2 层认不出；
  * 以前还有第 4 层：落在套件目录里的一律拦（改套件）。2026-11-04 去掉了（仓库主人定的：套件可以改）。
+ * 桌面应用自己的终端面板、预览面板在这几层之后另有检查（lib/desktop.js，第 103 条，用户 2027-01-01 定的），由 guard-commit.js 接着查。
  * 别的都放行：终端命令不按 Bash 的规矩查（push 确认、整仓 add 这些），改文件不按 Edit 的规矩查，运行配置不算自测（用户 2026-11-03 定的，第 48 条）。
  */
 const path = require('path');

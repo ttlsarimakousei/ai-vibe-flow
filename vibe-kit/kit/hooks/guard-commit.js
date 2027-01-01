@@ -343,7 +343,14 @@ function securityFirst(j, cmd) {
 }
 function check(j) {
   // MCP 工具不认名字，只查令牌和套件目录（lib/guard-mcp.js，用户 2026-11-03 定的）
-  if (/^mcp__/.test(String(j.tool_name || ''))) return require('../lib/guard-mcp').handle(j);
+  // 桌面应用的终端面板除外：它跑的就是一条命令，照平常的规矩查（第 103 条，lib/desktop.js）。命令不改写，只拦、只问
+  if (/^mcp__/.test(String(j.tool_name || ''))) {
+    const out = require('../lib/guard-mcp').handle(j); if (out) return out;
+    const D = require('../lib/desktop'); const serve = D.previewIssue(j);
+    if (serve) { try { feedback.countBlock('server', serve, String(j.session_id || '')); } catch (e) { /* 数不了不影响 */ } return blockOut('PreToolUse', serve); }
+    const sh = D.asShell(j); const o = sh ? check(sh) : null; const d = ((o && o.hookSpecificOutput) || {}).permissionDecision;
+    return o && (o.decision === 'block' || d === 'deny' || d === 'ask') ? o : null;
+  }
   const cmd = String((j.tool_input && j.tool_input.command) || '');
   if (!cmd.trim()) return null;
   // 安全检查先跑（审核 P13，2026-11-01 H2）：读令牌、结束进程这几道不依赖流程状态，放在读开关（可能要算整个仓库的指纹）、
