@@ -137,6 +137,7 @@ node dev/pack.js
 | `test-fixes-1031.js [旧套件目录]` | 10-30 那一批里的零散修复：清理过程文件扫不完整不删（F7）；会话记录 3 MB 里找不到用户那句话往前读（H3） |
 | `test-intent-corpus.js [旧套件目录]` | 认用户说法的语料：每种动作"应认 / 不应认"各一串，OA 需求里的话四样都不认，提问框的问题和答案，退回写需求的说法，长句子不卡。加新说法先在这里加一行，再改 `kit/lib/intent.js` |
 | `test-commit-pull.js [旧套件目录]` | 每次提交前先拉代码：没拉过的拦、落后的叫它合、撞上的先问用户；没远端、连不上、正在解决冲突的不卡住 |
+| `test-desktop.js [旧套件目录]` | 第 103 条，在 Claude 桌面应用里用：终端面板的命令照查、到点不替用户放、照 launch.json 起服务的拦下、会话标题、没有状态栏时的用量、多角度讨论连续没做成的出口、没登录说怎么配、输入框上面那几行 |
 | `test-commit-spec.js [旧套件目录]` | 项目自己的提交规范优先：从哪几处找、认得出哪几样、第一次提交前先读、`commit.js` 一样查、没有项目规范的照旧 |
 | `test-feedback1231.js [旧套件目录]` | 问题表第 96、97 条：没关系的变更不进大任务的表、误补的不算数、`plan.js new` / `tidy`、状态列自己写回、状态栏每一步写什么 |
 | `test-feedback1231-review.js [旧套件目录] [1\|2]` | 问题表第 98 条：先审再提交、用户说了提交不再审、换行符和别人的提交不重审、催审时说清审什么。后面写 1、2 只跑前一半、后一半 |
@@ -165,6 +166,7 @@ node dev/pack.js
 | `fetch-node.js [版本号]` | 下载自带的 Node（官方包，按校验值核对，放 `dev/.cache/node/`）；带版本号就是换版本。`pack.js` 打包时用 |
 | `probes/cc-desktop.js <版本 \| claude.exe>` | 探测：照桌面应用的方式（stream-json）起 Claude Code，套件的开口钩子、提问框到点、收工检查、状态栏还作不作数。桌面应用自带的那份在 `%LOCALAPPDATA%\Claude-Data\…\claude-code\<版本>\` |
 | `probes/cc-desktop-child.js <版本 \| claude.exe>` | 探测：桌面应用的会话里再起 `claude -p`（套件的审查就是这样起的），连不连得上模型、用谁的地址和令牌。约 15 秒 |
+| `probes/cc-band.js <版本 \| claude.exe>` | 探测：输入框上面那几行（`claude/skills/vk-band`）在真的 Claude Code 里加载、起状态栏、记用量，有没有冒出窗口；用官方的 `plugin test` 查画出来的样子。约 40 秒 |
 | `probes/cc-vk-config.js` | 探测：敲 /vk-config 发不发模型请求、屏幕上有没有地址 |
 | `probes/review-timing.js [--days N] [--anon] [--all-agents]` | 诊断（第 64、71 条）：单个文件，拷到内网直接跑，不用装套件、不发请求。读会话记录，算审查子代理的请求数、每个请求等多久、读了什么、读没读到范围外，主会话的请求花在哪、钩子拦了几次、送了多少字。报告只有路径、次数、时间，没有文件内容和命令参数 |
 | `probes/review-effort.js [--model 名字] [--times N]` | 内网对比（第 71 条）：同一段代码按默认、low、medium、high、关掉思考各审几次，看网关认不认 effort。单个文件，会发真请求，不读项目、不留会话记录、关掉钩子 |

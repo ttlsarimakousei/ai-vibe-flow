@@ -346,6 +346,20 @@ K1-6 依赖清单（Codex 改进路线第 11 节）：随包的 node_modules、�
 - 执行器：.java 改了没重编、class 被换过，都不打包
 - 安装器读清单：包不全、版本对不上不装；Node 不够哪个组件说清楚
 
+### test-desktop.js
+
+在 Claude 桌面应用里用（问题表第 103 条，2027-01-01，lib/desktop.js、claude/skills/vk-band）。应用不真的起，按它给钩子的输入、环境变量来：
+
+- 终端面板：和 Bash 里一样查
+- 预览面板：照 launch.json 起服务的拦下
+- 会话标题
+- 没有状态栏：收工时记用量和真实的窗口
+- 多角度讨论：没登录说怎么配，连续 3 次没做成不再拦
+- 审查：没登录说怎么配
+- 体检：审查用的 claude
+- 输入框上面那几行（mod）
+- 安装、卸载
+
 ### test-devserver-0929.js
 
 起服务的工具（kit/tools/devserver.js），0929 反馈里的一条：

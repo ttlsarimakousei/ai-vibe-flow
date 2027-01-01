@@ -57,6 +57,7 @@ suites.unshift(['12-28 放后台跑的验证命令启动不算跑过', 'test-bac
 suites.unshift(['第 96、97 条 状态栏进度、联合任务的计划表', 'test-feedback1231.js', []], ['第 98 条 先审再提交、不该重审的不重审（一）', 'test-feedback1231-review.js', ['', '1']], ['第 98 条 先审再提交、不该重审的不重审（二）', 'test-feedback1231-review.js', ['', '2']]);
 suites.unshift(['12-29 开着浏览器一步步操作', 'test-live.js', ['18941', '1']], ['12-29 一步步操作：难的页面', 'test-live.js', ['18951', '2']]);
 suites.unshift(['12-29 提交前先拉代码', 'test-commit-pull.js', []]);
+suites.unshift(['第 103 条 在 Claude 桌面应用里用', 'test-desktop.js', []]);
 suites.unshift(['12-29 项目自己的提交规范优先', 'test-commit-spec.js', []]);
 suites.unshift(['12-29 推送、提交、归档、开工认错业务话，开工提示和检查点提醒', 'test-feedback1229.js', []]);
 suites.unshift(['12-28 自带的 Node', 'test-own-node.js', []], ['12-28 第二批：2.1.358、OpenSpec 2.x', 'test-feedback1228.js', []]);
