@@ -58,6 +58,8 @@ function exploreFirstIssue(j, art, cfg) {
   // 探索记录要先过一轮多角度讨论（问题表第 92 条，仓库主人 2026-11-20 选的"强制一轮"）
   let panel = ''; try { panel = require('../lib/explore-panel').gateIssue(task, art); } catch (e) { panel = ''; }
   if (panel) return panel;
+  // 连续没做成才放行的：记进收工报告（第 103 条）
+  try { const t = require('../lib/explore-panel').gaveUp(task); if (t) require('../lib/report').note(j, { kind: 'unverified', title: t }); } catch (e) { /* 记不了不影响 */ }
   if (!j.transcript_path) return '';
   const roots = [art.root].concat(nestedRepos(art.root));
   if (!roots.some((r) => looksLikeProject(r))) return '';

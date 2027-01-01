@@ -588,12 +588,18 @@ function askClaude(prompt, cwd, settings) {
   const u = (j && j.usage) || {};
   return { ms, killed, apiMs: (j && Number(j.duration_api_ms)) || 0, turns: (j && Number(j.num_turns)) || 0, chars: String(prompt).length, text: j ? String(j.result || '') : '', out: u.output_tokens || 0, input: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), err: j ? (j.is_error ? R.clip(String(j.result || j.subtype || ''), 200) : '') : R.clip(String(r.stderr || (r.error && r.error.message) || r.stdout || '没有输出'), 200) };
 }
+/** claude 没登录、令牌不对：重跑没用，要用户去配（第 102、103 条） */
+const authFailed = (err) => /not logged in|please run \/login|invalid api key|authentication_error|unauthori[sz]ed|failed to authenticate|(?:error|status|http)\W{0,3}401\b/i.test(String(err || ''));
+const AUTH_HELP = '脚本起的 claude 没登录，或者令牌不对，没配好之前重跑也是这个结果。先告诉用户怎么配：在 ~/.claude/settings.json 的 env 里写 ANTHROPIC_BASE_URL（网关地址）和 ANTHROPIC_AUTH_TOKEN（令牌；网关只认 x-api-key 的改写 ANTHROPIC_API_KEY），存好新开一个会话再跑。用 Claude 桌面应用的也要配：脚本用不上应用里的登录，地址要和应用里配的一样。让用户自己写进文件，令牌不要发到对话里。';
+// 应用把登录收着不给子进程时，settings.json 里配的也不算（2.1.358 实测，docs/claude-code-facts.md）：配了没用，别让用户白配（复审 5）
+const HOST_LOGIN = '脚本起的 claude 没登录：这个会话的登录由 Claude 桌面应用管着，不给脚本用，在 settings.json 里配也不算。告诉用户：审查和多角度讨论要到终端里的 Claude Code 做。';
+const authText = () => (process.env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST === '1' ? HOST_LOGIN : AUTH_HELP);
 /** 上报用的出错类别：不带 claude 输出的原文（复审 R11：原文里可能有路径） */
 function errKind(err) {
   const s = String(err || ''); if (!s) return '';
   if (/timeout|timed out|ETIMEDOUT|超时/i.test(s)) return '超时';
   if (/429|rate.?limit|usage limit|overloaded|限流|额度/i.test(s)) return '限流或额度';
-  if (/401|403|auth|unauthori[sz]ed|forbidden|认证|登录/i.test(s)) return '认证';
+  if (/401|403|auth|unauthori[sz]ed|forbidden|logged in|认证|登录/i.test(s)) return '认证';
   if (/ENOENT|not found|不是内部或外部命令|找不到/i.test(s)) return '找不到 claude';
   if (/ECONN|network|socket|fetch failed|网络/i.test(s)) return '网络';
   return '其他';
@@ -614,10 +620,10 @@ function work(id, lens) {
       // 第二次：上一次只想没答，提示它直接交
       const r = askClaude(i ? prompt + '\n上一次你只想没有回结论。这次不要再分析，直接按上面的格式回 JSON。\n' : prompt, job.root, settings);
       S.updateState('review-jobs', (o) => { const cur = o[job.key]; if (cur && cur.id === id && cur.state[lens]) { cur.state[lens].out = (cur.state[lens].out || 0) + r.out; cur.state[lens].input = (cur.state[lens].input || 0) + r.input; cur.state[lens].calls = (cur.state[lens].calls || []).concat({ ms: r.ms, killed: r.killed, apiMs: r.apiMs, turns: r.turns, out: r.out, chars: r.chars, err: errKind(r.err) }).slice(-4); } });
-      if (r.err) { why = 'claude -p 出错：' + r.err; if (!r.text) break; }
+      if (r.err) { why = 'claude -p 出错：' + r.err; if (!r.text || authFailed(r.err)) break; }
       const s = submit(id, lens, r.text);
       if (s.ok) return;
-      why = s.error + (r.out ? '（输出 ' + r.out + ' token，回复 ' + r.text.length + ' 字）' : '');
+      if (!r.err) why = s.error + (r.out ? '（输出 ' + r.out + ' token，回复 ' + r.text.length + ' 字）' : '');
     }
   } catch (e) { why = (e && e.message) || String(e); }
   failLens(id, lens, why || '没拿到结论');
@@ -634,6 +640,8 @@ function startWorker(job, lens) {
     S.updateState('review-jobs', (o) => { const cur = o[job.key]; if (cur && cur.id === job.id && cur.state[lens] && cur.state[lens].status === 'sent') cur.state[lens].pid = child.pid; });
   } catch (e) { failLens(job.id, lens, '审查进程起不来：' + ((e && e.message) || e)); }
 }
+/** 没交的原因里有没登录的：把怎么配放在最前面 */
+const nextOf = (whys, text) => (whys.some(authFailed) ? authText() + '有角度没拿到结论，不算审完。用户配好了再审；套件再催的照跑一次，连续 3 次没拿到就不再催，写进交代。' : text);
 const pause = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch (e) { /* 等不了就接着 */ } };
 /** 审一轮：备材料、起后台进程、等结果。最多等 waitSeconds，没审完返回 running，再跑一次接着等 */
 function run(opts) {
@@ -692,7 +700,7 @@ function waitRound(opts) {
     if (fresh.status === 'running' && !queue.length && !fresh.lenses.some((l) => fresh.state[l].status === 'sent')) {
       if (!leftOf(fresh).length) return finish(fresh.id);
       const lost = fresh.lenses.filter((l) => fresh.state[l].status === 'failed').map((l) => l + '：' + (fresh.state[l].why || '没交结论'));
-      return { status: 'failed', id: fresh.id, lost, reason: lost.join('；'), next: '有角度没拿到结论，不算审完。再跑一次 review.js run 只补没交的；连续 3 次没拿到就不再催，写进交代。' };
+      return { status: 'failed', id: fresh.id, lost, reason: lost.join('；'), next: nextOf(lost, '有角度没拿到结论，不算审完。再跑一次 review.js run 只补没交的；连续 3 次没拿到就不再催，写进交代。') };
     }
     if (Date.now() >= limit) return { status: 'running', id: fresh.id, lenses: fresh.lenses, left: leftOf(fresh), next: '还在审。再跑一次一样的 review.js run 接着等，不会重开；这期间不要改文件。' };
     pause(1500);
@@ -845,7 +853,7 @@ function status(opts) {
     const left = leftOf(now);
     const busy = now.lenses.filter((l) => alive(now.state[l]));
     const lost = now.lenses.filter((l) => now.state[l].status === 'failed');
-    if (!busy.length && lost.length) return Object.assign({}, now, { status: 'failed', left, lost: lost.map((l) => l + '：' + (now.state[l].why || '没交结论')), next: '有角度没拿到结论，没有在跑的了。再跑一次 review.js run 只补没交的；连续 3 次没拿到就不再催，写进交代。' });
+    if (!busy.length && lost.length) return Object.assign({}, now, { status: 'failed', left, lost: lost.map((l) => l + '：' + (now.state[l].why || '没交结论')), next: nextOf(lost.map((l) => now.state[l].why), '有角度没拿到结论，没有在跑的了。再跑一次 review.js run 只补没交的；连续 3 次没拿到就不再催，写进交代。') });
     return Object.assign({}, now, { left, running: busy });
   }
   return r || { status: 'none' };
@@ -987,4 +995,4 @@ function runsForLessons(calls, results, cwd) {
   }
   return out;
 }
-module.exports = { changeOf, reportReview, runsForLessons, prepare, run, work, askClaude, claudeExe, repairJson, submit, failLens, sweep, inFlight, materials, inputsCurrent, baseline, status, cancel, resolve, jobKey, parseResult, decisionIssue };
+module.exports = { changeOf, reportReview, runsForLessons, prepare, run, work, askClaude, authFailed, authText, claudeExe, repairJson, submit, failLens, sweep, inFlight, materials, inputsCurrent, baseline, status, cancel, resolve, jobKey, parseResult, decisionIssue };

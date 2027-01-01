@@ -8,6 +8,8 @@
  *   要的结果只有两类：要问用户的问题、探索记录里矛盾或说不清的地方。不提新功能（第 43 条"不自己加"）
  *   脚本去重后追加进探索记录"还没定的"一节（每条带"（多角度讨论：<角度>）"）：已有的"还没定的清空了才写需求"那道检查接着挡，模型用提问框问用户
  *   至少两个角度交了结论才算讨论过，记在 state/big-task.json 这个大任务的 panel 上；没提出问题也算过。一个大任务只讨论一轮，后来补了回答也不再讨论
+ *   连续 3 次没做成（连不上模型）就不再拦；没登录的重跑也一样，一次就不再拦（第 102、103 条，2027-01-01；和审查连续 3 次没结论一个规矩）：记在 panelFails 上，
+ *   写提案时记进收工报告。以前没有出口，模型连不上时第一个提案一直写不了。用户让再讨论，照样能跑，做成了清零
  * 命令：node review.js run --mode explore --task <大任务> --project <项目>。最多等 9 分钟（Bash 单条命令最多 10 分钟），没跑完返回 running，再跑一次接着等，不重开。
  * 老任务（没有探索记录）、升级前就开始写提案的大任务不查（gateIssue）。
  */
@@ -19,6 +21,7 @@ const { spawn } = require('child_process');
 const WAIT_MS = 9 * 60000;
 const WORKER_MS = 45 * 60000; // 一个角度最多两次请求，一次最多 20 分钟（和审查一样）
 const MAX_ITEMS = 8;
+const MAX_FAILS = 3;
 const LENSES = [
   { name: '用户和业务', text: '你这次只从用户和业务看：谁在什么情况下用、要做成什么样；业务规则、权限（谁能看、谁能改）、异常流程（失败、重复提交、数据不全）、边界数据（空、超长、很多条），探索记录说清楚了没有。没说清、又会影响做法或验收的，写成要问用户的问题。' },
   { name: '现有代码', text: '你这次只从现有代码看："脚本查的"那几节是探索记录点名的类、方法、表在代码里的样子。探索记录说的现状和代码对得上吗；要改的地方会碰到哪些已有的校验、权限、数据；代码里有没有已经做了一部分、探索记录没提的同类功能。对不上的、会改坏已有功能的、要用户拿主意的，写成问题。材料里没有的代码不要猜。' },
@@ -53,6 +56,11 @@ const folderOf = (task) => path.join(path.dirname(task.osDir), '.vibe', 'reviews
 /** 这个大任务讨论过没有：{ at, added, lenses } 或 null */
 function doneOf(task) { try { return require('./big-task').taskState(task).panel || null; } catch (e) { return null; } }
 
+/** 连着几次没做成：{ n, why } */
+function failsOf(task) { try { return require('./big-task').taskState(task).panelFails || { n: 0 }; } catch (e) { return { n: 0 }; } }
+/** 因为连续没做成才放行的：返回写进收工报告的话，别的返回 '' */
+function gaveUp(task) { const f = task && !doneOf(task) ? failsOf(task) : { n: 0 }; return f.n >= MAX_FAILS ? '大任务 ' + task.name + ' 的探索记录没过多角度讨论，没做成（' + clip(f.why, 160) + '）' : ''; }
+
 /**
  * 新建提案时查（guard-spec）：这个大任务要先讨论一轮。返回拦的话，或 ''。
  * 不查：老任务、没有探索记录、"还没定的"没清空（那一道先挡）、这个大任务别的 change 已经开始了（升级前就在做的，不半路补）
@@ -62,7 +70,7 @@ function gateIssue(task, art) {
   const B = require('./big-task');
   if (B.exploreOpen(task)) return '';
   if (task.changes.some((c) => c.name !== art.name && (c.archived || (c.exists && fs.existsSync(path.join(c.dir, 'proposal.md')))))) return '';
-  if (doneOf(task)) return '';
+  if (doneOf(task) || failsOf(task).n >= MAX_FAILS) return '';
   const tool = 'node "' + path.join(__dirname, '..', 'tools', 'review.js').split(path.sep).join('/') + '"';
   return '写提案之前，探索记录要先过一轮多角度讨论（问题表第 92 条）：跑 ' + tool + ' run --mode explore --task "' + task.name + '" --project "' + path.dirname(task.osDir).split(path.sep).join('/') + '"（Bash 的 timeout 写 600000）。'
     + '它从用户和业务、现有代码、反方三个角度看探索记录，要问用户的问题直接写进"还没定的"；有的话用提问框一次问完，答案写进"定了的"、从"还没定的"删掉，清空了再写提案。没提出问题就直接写。';
@@ -106,8 +114,9 @@ function work(dir, lens) {
     const job = readJson(path.join(path.dirname(dir), 'job.json')) || {};
     for (let i = 0; i < 2; i++) {
       const r = R.askClaude(i ? prompt + '\n上一次你只想没有回结论。这次不要再分析，直接按上面的格式回 JSON。\n' : prompt, job.root || process.cwd(), settings);
-      if (r.err && !r.text) { out = { ok: false, error: 'claude -p 出错：' + r.err, ms: r.ms }; break; }
-      try { out = Object.assign({ ok: true, ms: r.ms, tokens: r.out }, parse(r.text)); break; } catch (e) { out = { ok: false, error: e.message + (r.out ? '（输出 ' + r.out + ' token）' : ''), ms: r.ms }; }
+      const auth = R.authFailed(r.err);
+      if (r.err && (!r.text || auth)) { out = { ok: false, error: 'claude -p 出错：' + r.err, auth, ms: r.ms }; break; }
+      try { out = Object.assign({ ok: true, ms: r.ms, tokens: r.out }, parse(r.text)); break; } catch (e) { out = { ok: false, error: (r.err ? 'claude -p 出错：' + r.err : e.message) + (r.out ? '（输出 ' + r.out + ' token）' : ''), ms: r.ms }; }
     }
   } catch (e) { out = { ok: false, error: (e && e.message) || String(e) }; }
   try { fs.writeFileSync(resultFile(dir, lens), JSON.stringify(out, null, 2)); } catch (e) { /* 写不了：按没交算 */ }
@@ -129,7 +138,7 @@ function lensState(job, name) {
   const s = job.lenses[name] || {};
   if (s.status === 'failed') return { status: 'failed', error: s.error };
   const r = readJson(resultFile(job.dir, name));
-  if (r) return r.ok ? { status: 'submitted', result: r } : { status: 'failed', error: r.error };
+  if (r) return r.ok ? { status: 'submitted', result: r } : { status: 'failed', error: r.error, auth: r.auth === true };
   const tooLong = Date.now() - (Number(s.sentAt) || 0) > WORKER_MS;
   if (tooLong || (s.pid && !pidAlive(s.pid))) return { status: 'failed', error: tooLong ? '超过 45 分钟没交' : '讨论进程没了' };
   return { status: 'sent' };
@@ -179,13 +188,16 @@ function finish(job, task) {
     job.status = 'failed'; job.failed = failed; job.endedAt = Date.now();
     fs.writeFileSync(path.join(folder, 'job.json'), JSON.stringify(job, null, 2));
     try { require('./feedback').recordHookError('explore-panel', {}, new Error('探索记录多角度讨论只有 ' + ok.length + ' 个角度交了结论：' + failed.join('；'))); } catch (e) { /* 记不了就算了 */ }
-    return { status: 'failed', task: task.name, failed, next: '只有 ' + ok.length + ' 个角度交了结论，不算讨论过。再跑一次一样的命令重来；连着几次都这样，告诉用户，在交代里写清楚。' };
+    const auth = states.some((x) => x.s.auth); const n = auth ? MAX_FAILS : failsOf(task).n + 1;
+    try { require('./big-task').setTaskState(task, { panelFails: { n, at: Date.now(), why: failed.join('；') } }); } catch (e) { /* 记不了：照旧拦 */ }
+    return { status: 'failed', task: task.name, failed, times: n, next: auth ? require('./review-runner').authText() + '这一轮没讨论成，不拦提案了：用户要先配好再讨论的，停下等他，配好了再跑一次一样的命令；让先往下写的接着写提案，最后的交代里写明"大任务 ' + task.name + ' 没过多角度讨论"和原因。' : '只有 ' + ok.length + ' 个角度交了结论，不算讨论过，'
+      + (n >= MAX_FAILS ? '连续 ' + n + ' 次没做成，不再拦：接着写提案，最后的交代里写明"大任务 ' + task.name + ' 没过多角度讨论"和原因；用户让再讨论再跑。' : '这是第 ' + n + ' 次。再跑一次一样的命令重来；连续 ' + MAX_FAILS + ' 次没做成就不再拦，写进交代。') };
   }
   const items = ok.flatMap((x) => (x.s.result.items || []).map((it) => Object.assign({ lens: x.name }, it)));
   const added = appendOpen(task.explore, items);
   job.status = 'completed'; job.added = added; job.endedAt = Date.now(); job.failed = failed;
   fs.writeFileSync(path.join(folder, 'job.json'), JSON.stringify(job, null, 2));
-  try { require('./big-task').setTaskState(task, { panel: { at: Date.now(), added, lenses: ok.map((x) => x.name), hash: job.hash } }); } catch (e) { /* 记不了：下次新建提案还会让它跑 */ }
+  try { require('./big-task').setTaskState(task, { panelFails: null, panel: { at: Date.now(), added, lenses: ok.map((x) => x.name), hash: job.hash } }); } catch (e) { /* 记不了：下次新建提案还会让它跑 */ }
   const rel = path.relative(job.root, task.explore).split(path.sep).join('/');
   return {
     status: 'completed', task: task.name, added, lenses: ok.map((x) => x.name), failed: failed.length ? failed : undefined,
@@ -215,4 +227,4 @@ function run(opts) {
   }
 }
 
-module.exports = { LENSES, run, work, parse, gateIssue, appendOpen, doneOf, taskOf };
+module.exports = { LENSES, run, work, parse, gateIssue, gaveUp, appendOpen, doneOf, taskOf };

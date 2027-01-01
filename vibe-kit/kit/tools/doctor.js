@@ -30,7 +30,9 @@ function env() {
   const git = run('git', ['--version']);
   if (git.status !== 0) return bad('找不到 git：自动更新、提交检查都要用它', '装上 git，让命令行里能直接敲 git');
   const cc = run('claude --version', [], { shell: true });
-  const ccv = cc.status === 0 ? firstLine(cc.stdout) : '';
+  let ccv = cc.status === 0 ? firstLine(cc.stdout) : '';
+  // 桌面应用自带一份，不在命令行里（第 103 条）
+  if (!ccv && require('../lib/desktop').isDesktop()) { const own = run(require('../lib/review-runner').claudeExe(), ['--version']); if (own.status === 0) ccv = firstLine(own.stdout) + '，桌面应用自带的'; }
   const N = require('../lib/own-node'); const n = N.info();
   const text = 'Node ' + (n.on ? n.version + '（套件自带，电脑上' + (n.host ? '是 ' + n.host : '没装') + '）' : (n.host || process.versions.node) + '（电脑上的）') + '，' + firstLine(git.stdout) + (ccv ? '，Claude Code ' + ccv : '');
   // 自带的在用，跑这条命令的却不是它：它起不来，退回电脑上的了
@@ -81,6 +83,18 @@ function settings() {
   const line = s.statusLine && String(s.statusLine.command || '').includes('statusline.js');
   const text = '登记了 ' + n + ' 个钩子，令牌保护的规则在';
   return line ? good(text) : warn(text + '，状态栏不是套件的', '你自己配的可以不管；要套件的状态栏，把 settings.json 的 statusLine 删掉再' + INSTALL_AGAIN);
+}
+/**
+ * 审查、多角度讨论由脚本起 claude 来做，它用什么登录（第 102、103 条）：只看配没配，不连网、不显示值。
+ * 桌面应用里的登录脚本用不上，配在别处的（系统环境变量）这里的进程看得到
+ */
+function reviewer() {
+  let s = {}; try { s = readJson(path.join(CFG_DIR, 'settings.json')) || {}; } catch (e) { s = {}; }
+  const env = Object.assign({}, process.env, s.env || {}); const D = require('../lib/desktop');
+  const how = env.ANTHROPIC_AUTH_TOKEN || env.ANTHROPIC_API_KEY ? '令牌' : s.apiKeyHelper ? 'apiKeyHelper' : env.CLAUDE_CODE_OAUTH_TOKEN || fs.existsSync(path.join(CFG_DIR, '.credentials.json')) ? '登录过的账号' : ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'].some((k) => env[k]) ? '云厂商的认证' : '';
+  if (process.env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST === '1') return warn('这个会话的登录由桌面应用管着，不给脚本用，在 settings.json 里配也不算：审查和多角度讨论会做不成', '要审查的时候到终端里的 Claude Code 做');
+  if (how) return good('脚本起的 claude 用' + how + (env.ANTHROPIC_BASE_URL ? '，连自己配的网关' : '') + '（只看配没配，没连）');
+  return warn('没看到脚本起的 claude 用什么登录，审查和多角度讨论会做不成' + (D.isDesktop() ? '：它用不上桌面应用里的登录' : ''), '在 ~/.claude/settings.json 的 env 里写 ANTHROPIC_BASE_URL 和 ANTHROPIC_AUTH_TOKEN（网关只认 x-api-key 的写 ANTHROPIC_API_KEY），存好新开一个会话');
 }
 /** 自动更新：只看状态文件，不连网 */
 function update() {
@@ -176,7 +190,7 @@ function project() {
   return good(notes.join('，'));
 }
 
-const CHECKS = [['环境', env], ['套件文件', files], ['随包依赖', deps], ['Claude Code 设置', settings], ['自动更新', update], ['工具', tools], ['开关', config], ['代码指纹', drift], ['问题上报', issues], ['状态目录', state], ['本机诊断', diag], ['当前项目', project]];
+const CHECKS = [['环境', env], ['套件文件', files], ['随包依赖', deps], ['Claude Code 设置', settings], ['审查用的 claude', reviewer], ['自动更新', update], ['工具', tools], ['开关', config], ['代码指纹', drift], ['问题上报', issues], ['状态目录', state], ['本机诊断', diag], ['当前项目', project]];
 
 async function examine() {
   const out = [];
