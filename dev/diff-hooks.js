@@ -102,6 +102,7 @@ const V202611210243 = '20261121.0243'; // 第 92—94 条：探索记录多角�
 const V202612021224 = '20261202.1224'; // 全量审核修复（Read 也拦换写法读令牌）、12-02 议题（探索多角度讨论不问、状态栏写访问地址）
 const V202612032358 = '20261203.2358'; // 12-03 议题 #523—#529：普通任务没人答不扩大范围、提交检查的 git
 const V202612311333 = '20261231.1333'; // 第 96—98 条：已经提交了的问审查时说明、问审查写明审什么；OpenSpec 2.5.0
+const V202701020341 = '20270102.0341'; // 提交检查五处、第 103 条：列表项里的提交类型认得出来，桌面应用的终端面板照 Bash 查
 const V202612281708 = '20261228.1708'; // 12-28 这批：放后台跑的启动不算跑过；自带 Node、OpenSpec 2.4.2
 const V1523 = '20261112.1523'; // 第 85—87 条：需求一次写到 tasks、写完强制审修，审过问怎么实施；/vk-auto 删了
 // config：跑这一个输入之前先改的开关（两版都改），跑完改回去
@@ -578,10 +579,10 @@ add('开口：说"把代码推送到远端"', 'task-anchor', prompt('把代码�
 add('开口：需求里说"审批通过，可以推送"', 'task-anchor', prompt('审批通过，可以推送'), /^(?![\s\S]*用户说了推送)/, V1229);
 add('命令：需求里说"提交后，跳转到列表页"再提交', 'guard-commit', afterSaying('提交后，跳转到列表页', 'git add src/main/java/com/x/A.java && git commit -m "feat: 新增导出"'), /提交方式是\\"关\\"：不自动提交/, V1229);
 // 2027-01-01：提交规范把类型写在列表项的一行里，以前认不出来，按套件的 7 个类型查
-add('命令：项目规范的类型写在列表项的一行里', 'guard-commit', cmd('git commit -m "test: 补充用例"', 'Bash', { 'CLAUDE.md': '# 说明\n\n## 提交规范\n\n- 类型只能用 feat、fix、docs、perf\n- 摘要用中文\n' }), /不符合这个项目的提交规范[\s\S]*只能是 feat \/ fix \/ docs \/ perf/, NEXT);
+add('命令：项目规范的类型写在列表项的一行里', 'guard-commit', cmd('git commit -m "test: 补充用例"', 'Bash', { 'CLAUDE.md': '# 说明\n\n## 提交规范\n\n- 类型只能用 feat、fix、docs、perf\n- 摘要用中文\n' }), /不符合这个项目的提交规范[\s\S]*只能是 feat \/ fix \/ docs \/ perf/, V202701020341);
 // 2027-01-01 第 103 条：桌面应用的终端面板照平常的规矩查，照 launch.json 起服务的拦下；别的 MCP 的终端命令照旧
-add('终端面板：没说推送就 push', 'guard-commit', cmd('git push', 'mcp__terminal__run_in_terminal'), /用户没说推送/, NEXT);
-add('终端面板：git add -A', 'guard-commit', cmd('git add -A', 'mcp__terminal__run_in_terminal'), /只 git add 这一轮改的/, NEXT);
+add('终端面板：没说推送就 push', 'guard-commit', cmd('git push', 'mcp__terminal__run_in_terminal'), /用户没说推送/, V202701020341);
+add('终端面板：git add -A', 'guard-commit', cmd('git add -A', 'mcp__terminal__run_in_terminal'), /只 git add 这一轮改的/, V202701020341);
 add('终端面板：平常的命令', 'guard-commit', cmd('git status', 'mcp__terminal__run_in_terminal'));
 add('别的 MCP 的终端命令：git push', 'guard-commit', cmd('git push', 'mcp__idea__execute_terminal_command'));
 add('收工：说了自测、跑过了，照样问审查', 'verify-gate', (kit) => {
