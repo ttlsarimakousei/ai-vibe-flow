@@ -613,13 +613,27 @@ function capabilityTodo(touched) {
  * 上下文过了交接线：这一轮说完之后，让 Claude 用它自带的提问框（AskUserQuestion）问用户一句"现在交接吗"。
  * 选了"再做一会儿"，要再涨 10 个百分点才会再问；压缩之后（会话开始钩子清掉记录）重新问。快到网关实测上限时单独再问一次。
  */
+/** 钩子输入里带的窗口大小（Claude Code 2.1.345 起，UserPromptSubmit 没有）。没带返回 0 */
+const windowSizeOf = (j) => Number(j && j.context_window && j.context_window.context_window_size) || 0;
+/**
+ * 没有状态栏的（桌面应用，第 103 条）：收工时把用量、窗口大小、Claude Code 的版本照状态栏的样子记下来，提醒、配置页、使用情况才有数。
+ * 状态栏两分钟内记过的不记
+ */
+function noteUsage(j, cfg, entries) {
+  if (!j.session_id) return;
+  const st = readState(j.session_id);
+  if (st.at && st.by !== 'stop' && Date.now() - st.at < 120000) return;
+  const used = lastUsageTokens(entries); if (!used) return;
+  require('../lib/usage').noteContext(j, { used, windowSize: windowSizeOf(j) || (st.at ? Number(st.windowSize) || 0 : 0), by: 'stop', cwd: j.cwd || process.cwd() }, cfg);
+  const last = entries.slice().reverse().find((e) => e && e.version); if (last) require('../lib/usage').seen('cc', String(last.version));
+}
 /** 上下文用了多少：用量取状态栏刚记下的数（没有就从会话记录里算），百分比按现在的配置算。没有用量返回 null */
 function usageOf(j, cfg, entries) {
   const st = readState(j.session_id);
   const fresh = !!st.at && Date.now() - st.at < 6 * 3600000;
-  const used = (fresh && st.used) || lastUsageTokens(entries);
+  const used = (fresh && st.by !== 'stop' && st.used) || lastUsageTokens(entries);
   if (!used) return null;
-  const { size, pct } = contextPercent(used, fresh ? st.windowSize : 0, cfg);
+  const { size, pct } = contextPercent(used, (fresh && st.windowSize) || windowSizeOf(j), cfg);
   return { used, size, pct: Math.round(pct), line: Number(cfg.handoverPercent) || 70 };
 }
 const tok = (n) => (n >= 1000000 ? String(Math.round(n / 100000) / 10) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(n));
@@ -639,9 +653,9 @@ function handoverQuestion(j, cfg, entries, wroteHo) {
   const why = '上下文已经用了 ' + pct + '%（' + tok(used) + ' / ' + tok(size) + '），过了 ' + line + '% 的交接线';
   return '[vibe-kit 交接] ' + why + '。现在只做一件事：调用 AskUserQuestion 工具问我，不要说别的话。\n'
     + '问题："' + '上下文已用 ' + pct + '%' + '，现在交接吗？"；header："交接"；两个选项：\n'
-    + '  1. label "现在交接"，description "写好交接记录；然后我输入 /clear，再说一句继续，新会话就接着干"\n'
+    + '  1. label "现在交接"，description "写好交接记录；然后我输入 /clear 或者新开一个会话，说一句按交接记录继续，就接着干"\n'
     + '  2. label "再做一会儿"，description "' + '再涨 10% 时再问' + '"\n'
-    + '我选"现在交接"：执行 /vk-handover 写交接记录，写完只回我一句"交接记录写好了。输入 /clear，然后说一句"继续"，新会话会先读交接记录再接着干"。\n'
+    + '我选"现在交接"：执行 /vk-handover 写交接记录，写完只回我一句"交接记录写好了。输入 /clear 或者新开一个会话，说一句"按交接记录继续"，会先读交接记录再接着干"。\n'
     + '我选"再做一会儿"：什么都不用做，直接结束这一轮。\n'
     + '（如果你没有 AskUserQuestion 这个工具，就用一句话直接问我。）';
 }
@@ -839,6 +853,7 @@ async function handle(j) {
   // 查库、查 redis 的工具自己报的毛病：读进来记成问题反馈（算这个会话的，交代里的"套件问题"会列出来）
   try { require('../lib/toolstats.js').ingest(j); } catch (e) { /* 读不了不影响收工 */ }
   const entries = j.transcript_path ? tailEntries(j.transcript_path, 3000000).filter((e) => e && !e.isSidechain) : [];
+  try { noteUsage(j, cfg, entries); } catch (e) { /* 记不了不影响收工 */ }
   const { start, turnId, prompt } = turnStart(entries);
   const calls = toolCalls(entries, start);
   const results = toolResults(entries.slice(start));

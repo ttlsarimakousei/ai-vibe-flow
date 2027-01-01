@@ -167,7 +167,7 @@ function modelTable(by) {
 /** 一天的补充：给人看的表，最后一行是给导出汇总用的数（HTML 注释，GitLab 上不显示） */
 function render(x) {
   const env = [
-    ['版本', '套件 ' + (x.kit.join('、') || '？') + '；Claude Code ' + (x.cc.join('、') || '（状态栏没报）')],
+    ['版本', '套件 ' + (x.kit.join('、') || '？') + '；Claude Code ' + (x.cc.join('、') || '（没报）')],
     ['环境', x.os + '，Node ' + x.node + '，全自动' + (x.autoMode ? '开着' : '关着')],
     ['和默认不一样的开关', Object.keys(x.changed).map((k) => k + '=' + x.changed[k]).join('，') || '没有'],
   ];
@@ -229,4 +229,13 @@ function aggregate(list, from, to) {
     + names.map((k) => { const h = hosts[k]; return '| ' + cell(k) + ' | ' + h.days.size + ' | ' + cell(h.kit) + ' | ' + cell(h.cc) + ' | ' + h.prompt + ' | ' + h.blocks + ' | ' + h.over + ' | ' + h.requests + ' |'; }).join('\n') + '\n';
 }
 
-module.exports = { MARK, KEEP_DAYS, dayKey, bump, seen, days, collect, render, summary, parse, aggregate, maskAddr, deviceId };
+/** 一个会话用了多少上下文：记进会话状态，头一回到 70%、90%、超过上限各数一次。状态栏、收工钩子（没有状态栏的桌面应用）都用它 */
+function noteContext(j, o, cfg) {
+  const S = require('./session');
+  const { size, pct } = S.contextPercent(o.used, o.windowSize, cfg);
+  const before = Number(S.readState(j.session_id).peak) || 0; const peak = Math.max(Math.round(pct), before);
+  S.writeState(j.session_id, { pct: Math.round(pct), peak, used: o.used, size, windowSize: o.windowSize, by: o.by || 'statusline', cwd: path.basename(o.cwd), at: Date.now() });
+  if (peak > before) for (const t of [70, 90, 100]) if (before < t && peak >= t) bump('ctx.' + t);
+}
+
+module.exports = { noteContext, MARK, KEEP_DAYS, dayKey, bump, seen, days, collect, render, summary, parse, aggregate, maskAddr, deviceId };

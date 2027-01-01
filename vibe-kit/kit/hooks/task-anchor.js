@@ -422,7 +422,8 @@ function anchorLines(j, cfg, note) {
     // 这样在配置页里改了上下文上限、交接线，下一条消息就按新值来，不用等状态栏刷新，更不用重开会话
     const st = readState(j.session_id);
     const fresh = !!st.at && Date.now() - st.at < 6 * 3600000;
-    const used = (fresh && st.used) || lastUsageTokens(entries);
+    // 没有状态栏的（桌面应用）是收工钩子记的，用了多少是上一轮的数，从会话记录里算
+    const used = (fresh && st.by !== 'stop' && st.used) || lastUsageTokens(entries);
     let overLine = false;
     if (used && cfg.contextStrategy === 'handover') {
       const pct = Math.round(contextPercent(used, fresh ? st.windowSize : 0, cfg).pct);
@@ -468,9 +469,8 @@ async function openConfigPage() {
   if (r.ok) P.openInBrowser(r.url);
   return blockOut('UserPromptSubmit', r.ok ? '配置页：' + r.url : '配置页没起来：' + r.reason);
 }
+/** 桌面应用里给会话起名（第 103 条，lib/desktop.js）：放在最后，流程状态都记好了再看走到哪 */
 async function handle(j) {
-  if (CONFIG_CMD.test(String(j.prompt || ''))) { try { return await openConfigPage(); } catch (e) { return blockOut('UserPromptSubmit', '配置页没起来：' + ((e && e.message) || e)); } }
-  // 用户关这个会话的自动（"别自动了""关掉自动"）：先记下，下面按新的开关算。开只认提问框（第 87 条）。后台任务的通知不算用户的话
   const o = await main(j);
   if (o && typeof o === 'object' && o.decision === 'block') return o;
   let title = ''; try { title = require('../lib/desktop').titleFor(j); } catch (e) { title = ''; }
@@ -479,6 +479,8 @@ async function handle(j) {
   return Object.assign({}, o && typeof o === 'object' ? o : {}, { hookSpecificOutput: hs });
 }
 async function main(j) {
+  if (CONFIG_CMD.test(String(j.prompt || ''))) { try { return await openConfigPage(); } catch (e) { return blockOut('UserPromptSubmit', '配置页没起来：' + ((e && e.message) || e)); } }
+  // 用户关这个会话的自动（"别自动了""关掉自动"）：先记下，下面按新的开关算。开只认提问框（第 87 条）。后台任务的通知不算用户的话
   let autoSaid = '';
   if (!isTaskNotePrompt(j.prompt)) {
     try {

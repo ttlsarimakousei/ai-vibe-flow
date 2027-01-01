@@ -154,12 +154,7 @@ process.stdin.on('end', () => {
   } catch (e) { /* 读不了就不显示 */ }
 
   if (pct !== null && j.session_id) {
-    const prev = readState(j.session_id);
-    const before = Number(prev.peak) || 0;
-    const peak = Math.max(Math.round(pct), before);
-    writeState(j.session_id, { pct: Math.round(pct), peak, used, size, windowSize, cwd: path.basename(cwd), at: Date.now() });
-    // 使用情况：这个会话头一回到 70%、90%、超过上限，各数一次
-    if (peak > before) { try { const U = require('./lib/usage'); for (const t of [70, 90, 100]) if (before < t && peak >= t) U.bump('ctx.' + t); } catch (e) { /* 老版本没有 */ } }
+    try { require('./lib/usage').noteContext(j, { used, windowSize, cwd }, cfg); } catch (e) { /* 记不了照样显示 */ }
   }
   // 这台电脑上用的是哪个版本的 Claude Code（使用情况统计用；版本没变就不写）
   try { if (j.version) require('./lib/usage').seen('cc', String(j.version)); } catch (e) { /* 老版本没有 */ }
