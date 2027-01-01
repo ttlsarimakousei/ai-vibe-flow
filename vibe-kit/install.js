@@ -31,6 +31,8 @@ const BEGIN = '<!-- vibe-kit:begin 这两行标记之间的内容是生成的。
 const END = '<!-- vibe-kit:end -->';
 const BLOCK_RE = /^<!-- vibe-kit:begin[^\n]*-->\r?\n[\s\S]*?^<!-- vibe-kit:end -->[ \t]*\r?\n?/gm;
 const SKILLS = ['vk-onboard', 'vk-see-page', 'vk-cross-review', 'vk-handover', 'vk-db-crud', 'vk-redis'];
+// 装在技能目录里的 mod（第 103 条）：桌面应用里把步骤条画在输入框上面。不是技能，没有 SKILL.md；装、备份、卸载和技能一样
+const MODS = ['vk-band'];
 /** 一个目录里套件的斜杠命令文件（vk-*.md）；目录不在返回空 */
 function kitCommands(dir) { try { return fs.readdirSync(dir).filter((f) => /^vk-[\w-]+\.md$/i.test(f)).sort(); } catch (e) { return []; } }
 // 改名之前套件自己装的：装这一版时删掉。没前缀的（名字太普通，会和别人的套件撞，0929 改的）；ttls- 开头的（2026-11-04 改成 vk-，仓库主人定的）
@@ -855,7 +857,7 @@ if (mode === 'uninstall') {
   const man = readManifest();
   writeGlobalMd(null);
   mergeSettings(s, true);
-  for (const n of SKILLS) {
+  for (const n of SKILLS.concat(MODS)) {
     const d = path.join(CLAUDE, 'skills', n);
     if (!fs.existsSync(d)) continue;
     // 逐个文件和装进去的原样比：改过任何一个文件、自己加过文件（比如配方），或者是你自己的同名技能，先整目录备份再删
@@ -1216,7 +1218,7 @@ if (mode === 'install') {
   }
   // 技能和代理：已有同名的而且内容不同（你自己的或改过的），先备份。技能目录逐个文件比，
   // 和这一版、和上次装的原样（pristine）都对不上（改过任何一个文件、加了自己的配方都算），就整目录备份
-  for (const n of SKILLS) {
+  for (const n of SKILLS.concat(MODS)) {
     const d = path.join(CLAUDE, 'skills', n);
     // 技能、审查代理、命令照旧整个换成这一版（用户 2026-10-30 定的），改过的先备份，配置页提示一次
     if (fs.existsSync(d) && !sameDir(d, path.join(SRC, 'claude', 'skills', n)) && !sameDir(d, path.join(KIT, 'pristine', 'skills', n))) {

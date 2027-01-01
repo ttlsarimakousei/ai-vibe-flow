@@ -471,6 +471,14 @@ async function openConfigPage() {
 async function handle(j) {
   if (CONFIG_CMD.test(String(j.prompt || ''))) { try { return await openConfigPage(); } catch (e) { return blockOut('UserPromptSubmit', '配置页没起来：' + ((e && e.message) || e)); } }
   // 用户关这个会话的自动（"别自动了""关掉自动"）：先记下，下面按新的开关算。开只认提问框（第 87 条）。后台任务的通知不算用户的话
+  const o = await main(j);
+  if (o && typeof o === 'object' && o.decision === 'block') return o;
+  let title = ''; try { title = require('../lib/desktop').titleFor(j); } catch (e) { title = ''; }
+  if (!title) return o;
+  const hs = Object.assign({ hookEventName: 'UserPromptSubmit' }, typeof o === 'string' && o ? { additionalContext: o } : (o && o.hookSpecificOutput) || {}, { sessionTitle: title });
+  return Object.assign({}, o && typeof o === 'object' ? o : {}, { hookSpecificOutput: hs });
+}
+async function main(j) {
   let autoSaid = '';
   if (!isTaskNotePrompt(j.prompt)) {
     try {

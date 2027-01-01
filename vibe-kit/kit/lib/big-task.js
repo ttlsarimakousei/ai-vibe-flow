@@ -470,7 +470,10 @@ function bar(j) {
     if (back.length) next = (next ? next + ' │ ' : '') + '回改 ' + back.join('、');
     if (later.length) next = (next ? next + ' │ ' : '') + '另有 ' + later.join('、');
   }
-  return { steps, next };
+  // 会话标题（第 103 条，lib/desktop.js）：探索时只有大任务的名字；任务勾完还等着审的算实施
+  const stage = { explore: '探索', plan: '写需求', apply: '实施', selftest: after === 1 ? '实施' : '自测', verify: '等核验', archive: '归档', done: '做完' }[ph.phase];
+  const who = (ph.phase === 'explore' && task ? task.name : name) || (task ? task.name : '');
+  return { steps, next, title: who && stage ? (who.length > 40 ? who.slice(0, 39) + '…' : who) + ' · ' + stage : '' };
 }
 
 module.exports = { workingOn, phaseFor, frontIndex, finishedMap, revisits, goneRow, currentAlive, dropDeadCurrent, bar, specsHash, suggestFile, addSuggestion, suggestions, tasks, ofChange, named, forSession, noteAuto, changeInfo, exploreSections, exploreIssues, exploreOpen, taskState, setTaskState, phaseOf, progressText };

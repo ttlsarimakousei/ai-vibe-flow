@@ -25,7 +25,8 @@ const newPkg = asPackage('vkn-new', H.SRC);
 
 H.section('包里的东西：都是 vk- 开头，没有 ttls- 了');
 {
-  H.ok('技能是 vk- 开头的六个，不带审查代理', JSON.stringify(lsdir(path.join(newPkg, 'claude', 'skills'))) === JSON.stringify(NAMES.map((n) => 'vk-' + n)) && !fs.existsSync(path.join(newPkg, 'claude', 'agents', 'vk-reviewer.md')), [lsdir(path.join(newPkg, 'claude', 'skills')), lsdir(path.join(newPkg, 'claude', 'agents'))]);
+  // vk-band 是装在技能目录里的 mod，不是技能（第 103 条）
+  H.ok('技能是 vk- 开头的六个，不带审查代理', JSON.stringify(lsdir(path.join(newPkg, 'claude', 'skills')).filter((n) => n !== 'vk-band')) === JSON.stringify(NAMES.map((n) => 'vk-' + n)) && !fs.existsSync(path.join(newPkg, 'claude', 'agents', 'vk-reviewer.md')), [lsdir(path.join(newPkg, 'claude', 'skills')), lsdir(path.join(newPkg, 'claude', 'agents'))]);
   for (const n of NAMES) H.ok('vk-' + n + '：SKILL.md 里的名字是 vk-' + n, new RegExp('^name: vk-' + n + '$', 'm').test(H.read(path.join(newPkg, 'claude', 'skills', 'vk-' + n, 'SKILL.md')) || ''));
   // 给模型看的东西里没有 ttls- 的名字（认旧名字的正则、讲改名的说明、技能自己的变更记录除外）
   const files = fs.readdirSync(path.join(newPkg, 'claude'), { recursive: true }).map((x) => path.join(newPkg, 'claude', String(x))).filter((f) => /\.(md|py|js)$/.test(f) && !/CHANGELOG/.test(f));
